@@ -32,7 +32,11 @@ Operator
   └─ watches, answers, or redirects any role chat directly
 ```
 
-The launch GIF is being recorded in [#167](https://github.com/OBenner/synloq/issues/167).
+![Synloq launch demo — one operator prompt creates three visible role chats (Kimi Work, Claude Code, Codex Desktop), they coordinate through one local relay, the operator can step into any chat, and a killed relay is brought back by the supervisor without losing the queue](docs/assets/synloq-launch-readme.gif)
+
+Recorded on Windows with a disposable stand and synthetic data; full MP4 in the
+[release assets](https://github.com/OBenner/synloq/releases). The longer story
+lives in [#167](https://github.com/OBenner/synloq/issues/167).
 
 ## Quickstart
 
