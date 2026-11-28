@@ -65,6 +65,7 @@ beforeEach(async () => {
     messages,
     protection,
     auditLogPath: auditPath,
+    dashboardDiagnostics: async () => ({ storage: { ok: true, path: "test" } }),
   });
   const baseUrl = await server.listen("127.0.0.1", 0);
   fixture = { baseUrl, server, messages, sessions, ctoToken, operatorToken, root, auditPath };
@@ -123,18 +124,22 @@ describe("operator dashboard (#79)", () => {
   });
 
   it("returns the aggregate state without message bodies by default", async () => {
+    const threadId = crypto.randomUUID();
+    // Approved threadTitles exception: a 60-char flattened prefix of the
+    // thread's first message is exposed; the tail must never leave the store.
+    const head = "secret body head ".padEnd(70, "x");
     fixture.messages.create(
       {
         project: PROJECT,
         from: "cto",
         to: "arch",
-        text: "secret body",
+        text: `${head}UNIQUE_TAIL`,
         expectsReply: true,
         idempotencyKey: "dash-1",
       },
       crypto.randomUUID(),
       new Date().toISOString(),
-      crypto.randomUUID(),
+      threadId,
     );
 
     const response = await operatorGet("/v1/operator/dashboard");
@@ -147,18 +152,21 @@ describe("operator dashboard (#79)", () => {
     );
     expect(data.deliveries).toHaveLength(1);
     expect(data.deliveries[0]).toMatchObject({ from: "cto", to: "arch", deliveryState: "stored" });
-    expect(JSON.stringify(data)).not.toContain("secret body");
+    const json = JSON.stringify(data);
+    expect(json).not.toContain("UNIQUE_TAIL");
+    expect(data.threadTitles[threadId]).toBe(`${head.slice(0, 60)}…`);
     expect(data.audit).toHaveLength(1);
     expect(data.audit[0]).toMatchObject({ action: "send", reasonCode: "RATE_LIMITED" });
   });
 
   it("returns bodies only behind includeText=1 and only to the operator", async () => {
+    const text = `secret body ${"y".repeat(100)}`;
     fixture.messages.create(
       {
         project: PROJECT,
         from: "cto",
         to: "arch",
-        text: "secret body",
+        text,
         expectsReply: false,
         idempotencyKey: "dash-2",
       },
@@ -168,11 +176,14 @@ describe("operator dashboard (#79)", () => {
     );
 
     const plain = await operatorGet("/v1/operator/dashboard");
-    expect(JSON.stringify(await plain.json())).not.toContain("secret body");
+    const plainJson = JSON.stringify(await plain.json());
+    // The thread title carries a 60-char prefix; the full body must not.
+    expect(plainJson).not.toContain(text);
+    expect(plainJson).not.toContain("y".repeat(60));
 
     const withText = await operatorGet("/v1/operator/dashboard?includeText=1");
     const data = await withText.json();
-    expect(data.deliveries[0].text).toBe("secret body");
+    expect(data.deliveries[0].text).toBe(text);
 
     const asRole = await proofRequest(
       `${fixture.baseUrl}/v1/operator/dashboard?includeText=1`,
@@ -180,6 +191,45 @@ describe("operator dashboard (#79)", () => {
       { project: PROJECT, agentId: "cto" },
     );
     expect(asRole.status).toBe(403);
+  });
+
+  it("derives thread titles from the first message of the thread", async () => {
+    const threadId = crypto.randomUUID();
+    fixture.messages.create(
+      {
+        project: PROJECT,
+        from: "cto",
+        to: "arch",
+        text: "Первый   текст\nтреда",
+        expectsReply: false,
+        idempotencyKey: "dash-t1",
+      },
+      crypto.randomUUID(),
+      "2026-11-28T10:00:00.000Z",
+      threadId,
+    );
+    fixture.messages.create(
+      {
+        project: PROJECT,
+        from: "arch",
+        to: "cto",
+        text: "второе сообщение не должно попасть в заголовок",
+        expectsReply: false,
+        idempotencyKey: "dash-t2",
+      },
+      crypto.randomUUID(),
+      "2026-11-28T10:01:00.000Z",
+      threadId,
+    );
+
+    const data = await (await operatorGet("/v1/operator/dashboard")).json();
+    // Whitespace flattened, first message wins.
+    expect(data.threadTitles[threadId]).toBe("Первый текст треда");
+  });
+
+  it("includes diagnostics when the provider is wired", async () => {
+    const data = await (await operatorGet("/v1/operator/dashboard")).json();
+    expect(data.diagnostics).toMatchObject({ storage: { ok: true, path: "test" } });
   });
 
   it("rejects the data endpoint without authentication", async () => {

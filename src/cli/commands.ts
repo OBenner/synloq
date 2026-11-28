@@ -240,6 +240,16 @@ export async function serveCommand(options: ServeOptions): Promise<ServeHandle> 
       protection,
       // Issue #79: the dashboard's audit tail reads the same file the sink writes.
       auditLogPath: auditLogPath(paths.home, paths.key),
+      // Issue #79 v2: the dashboard's diagnostics card — relay-local facts
+      // only; host CLI probes stay out of the 5 s poll path.
+      dashboardDiagnostics: async () => ({
+        storage: { ok: true, path: paths.database },
+        home: await probeSynloqHome(paths.home),
+        versions: await collectVersions({
+          databasePath: paths.database,
+          probe: async () => ({}),
+        }),
+      }),
     });
     const baseUrl = await server.listen(options.host ?? "127.0.0.1", options.port ?? 0);
     if (webhookConfig?.enabled) {

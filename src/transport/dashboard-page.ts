@@ -8,6 +8,10 @@
  * Simplification, documented in the PR: the page does not verify response
  * proofs. The dashboard is a loopback read-only view that never writes, so a
  * forged response can only paint wrong pixels — never change state.
+ *
+ * UI policy (v2, per arch review): operator-facing language is Russian.
+ * Delivery states map 1:1 to the protocol values — stored → «в очереди»,
+ * submitted → «доставляется», delivered → «доставлено», acked → «прочитано».
  */
 export const DASHBOARD_LOGIN_PAGE = `<!doctype html>
 <html lang="en">
@@ -45,37 +49,121 @@ document.getElementById('f').onsubmit = (event) => {
 `;
 
 export const DASHBOARD_PAGE = `<!doctype html>
-<html lang="en">
+<html lang="ru">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Synloq dashboard</title>
+<title>Synloq — __PROJECT__</title>
 <style>
-  body { font-family: system-ui, sans-serif; margin: 2rem; background: #0f1115; color: #e6e8ee; }
-  h1 { font-size: 1.2rem; } h2 { font-size: 1rem; margin-top: 1.5rem; color: #9aa4b8; }
-  table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
-  td, th { border-bottom: 1px solid #262c3a; padding: 4px 8px; text-align: left; }
-  th { color: #9aa4b8; font-weight: 600; }
-  .muted { color: #6b7488; font-size: 0.8rem; }
-  .err { color: #ff8f8f; }
-  input { background: #1b2130; color: #e6e8ee; border: 1px solid #262c3a; padding: 4px 8px; }
-  button { background: #2a3448; color: #e6e8ee; border: 0; padding: 4px 10px; border-radius: 4px; cursor: pointer; }
+  :root {
+    --bg: #0f1115; --panel: #161a23; --line: #262c3a;
+    --text: #e6e8ee; --muted: #8b93a7; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171;
+  }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; margin: 0; background: var(--bg); color: var(--text); }
+  header { padding: 12px 20px; border-bottom: 1px solid var(--line); display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  header h1 { font-size: 1.05rem; margin: 0; }
+  header .muted { color: var(--muted); font-size: 0.78rem; }
+  .fresh { margin-left: auto; font-size: 0.78rem; color: var(--ok); }
+  .fresh.stale { color: var(--bad); }
+  main { padding: 14px 20px; max-width: 1100px; }
+  section { margin-bottom: 20px; }
+  h2 { font-size: 0.9rem; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  .row { display: flex; gap: 10px; align-items: center; padding: 9px 12px; border-bottom: 1px solid var(--line); font-size: 0.85rem; }
+  .row:last-child { border-bottom: 0; }
+  .row.clickable { cursor: pointer; }
+  .row.clickable:hover { background: #1b2130; }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 0.72rem; white-space: nowrap; }
+  .tag.ok { background: #16301f; color: var(--ok); }
+  .tag.warn { background: #33270f; color: var(--warn); }
+  .tag.bad { background: #331616; color: var(--bad); }
+  .tag.idle { background: #1b2130; color: var(--muted); }
+  .muted { color: var(--muted); }
+  .grow { flex: 1; }
+  .empty { padding: 14px; color: var(--ok); font-size: 0.85rem; }
+  details { border-top: 1px solid var(--line); }
+  details:first-of-type { border-top: 0; }
+  summary { padding: 9px 12px; cursor: pointer; font-size: 0.85rem; list-style: none; }
+  summary:hover { background: #1b2130; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸ "; color: var(--muted); }
+  details[open] summary::before { content: "▾ "; }
+  .thread-body { padding: 4px 12px 12px 24px; font-size: 0.82rem; }
+  .thread-body .row { padding: 5px 8px; }
+  .filters { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+  .filters select, .filters input {
+    background: var(--panel); color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 4px 8px; font-size: 0.8rem;
+  }
+  .diag { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+  .diag .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 0.8rem; }
+  .diag .card b { display: block; margin-bottom: 4px; font-size: 0.82rem; }
+  button.copy { background: #2a3448; color: var(--text); border: 0; border-radius: 4px; padding: 2px 8px; font-size: 0.75rem; cursor: pointer; }
+  #login input { background: #1b2130; color: var(--text); border: 1px solid var(--line); padding: 4px 8px; width: 26rem; }
+  #login button { background: #2a3448; color: var(--text); border: 0; padding: 4px 10px; border-radius: 4px; cursor: pointer; }
 </style>
 </head>
 <body>
-<h1>Synloq — __PROJECT__</h1>
-<p class="muted" id="meta">read-only operator dashboard</p>
-<div id="login" hidden>
-  <p>Operator token: <input id="token" type="password" size="48"> <button id="save">Save</button></p>
-  <p class="muted">Stored in this browser's localStorage only; sent to the loopback relay as an auth-v2 proof, never as a header value.</p>
-</div>
-<h2>Roles</h2>
-<table id="roles"><thead><tr><th>role</th><th>session</th><th>state</th><th>gen</th><th>pending</th><th>oldest stored</th><th>unanswered acked</th></tr></thead><tbody></tbody></table>
-<h2>Recent deliveries</h2>
-<table id="deliveries"><thead><tr><th>at</th><th>from</th><th>to</th><th>state</th><th>expects reply</th><th>thread</th></tr></thead><tbody></tbody></table>
-<h2>Audit tail</h2>
-<table id="audit"><thead><tr><th>at</th><th>agent</th><th>action</th><th>decision</th><th>reason</th><th>count</th></tr></thead><tbody></tbody></table>
-<p class="muted">Read-only: no write operations exist on this page. Message bodies are never shown here.</p>
+<header>
+  <h1>Synloq · __PROJECT__</h1>
+  <span class="muted">только чтение</span>
+  <span class="fresh" id="fresh"></span>
+</header>
+<main>
+  <div id="login" hidden>
+    <div class="panel" style="padding: 12px">
+      <p>Токен оператора: <input id="token" type="password" autocomplete="off"> <button id="save">Сохранить</button></p>
+      <p class="muted">Хранится только в localStorage этого браузера; на relay уходит как auth-v2 доказательство, не значением заголовка.</p>
+    </div>
+  </div>
+  <section>
+    <h2>Требуют внимания</h2>
+    <div class="panel" id="attention"></div>
+  </section>
+  <section>
+    <h2>Команда</h2>
+    <div class="panel" id="team"></div>
+  </section>
+  <section>
+    <h2>Треды</h2>
+    <div class="panel" id="threads"></div>
+  </section>
+  <section>
+    <h2>Лента доставок</h2>
+    <div class="filters">
+      <select id="f-role"><option value="">Все роли</option></select>
+      <select id="f-state">
+        <option value="">Все состояния</option>
+        <option value="stored">в очереди</option>
+        <option value="delivered">доставлено</option>
+        <option value="acked">прочитано</option>
+      </select>
+      <input id="f-thread" placeholder="поиск по треду…">
+    </div>
+    <div class="panel" id="feed"></div>
+  </section>
+  <section>
+    <h2>Журнал безопасности</h2>
+    <div class="filters">
+      <select id="f-action">
+        <option value="">security-события</option>
+        <option value="__all">все действия</option>
+      </select>
+      <select id="f-decision">
+        <option value="">все решения</option>
+        <option value="accept">принято</option>
+        <option value="deny">отказ</option>
+      </select>
+    </div>
+    <div class="panel" id="audit"></div>
+  </section>
+  <section>
+    <h2>Диагностика</h2>
+    <div class="diag" id="diag"></div>
+  </section>
+  <p class="muted">Только чтение: на этой странице нет ни одной операции записи. Полные тела сообщений здесь не показываются; заголовки тредов образуются из первых 60 символов первого сообщения.</p>
+</main>
 <script>
 const PROJECT = "__PROJECT__";
 const $ = (id) => document.getElementById(id);
@@ -144,8 +232,131 @@ async function authedGet(path, token) {
   return response.json();
 }
 
+// --- presentation ---
 function esc(s) { const d = document.createElement('div'); d.textContent = String(s ?? ''); return d.innerHTML; }
-function row(cells) { return '<tr>' + cells.map((c) => '<td>' + esc(c) + '</td>').join('') + '</tr>'; }
+function ago(iso) {
+  const ms = Date.now() - Date.parse(iso);
+  if (!Number.isFinite(ms) || ms < 0) return 'сейчас';
+  const s = Math.floor(ms / 1000);
+  if (s < 60) return s + ' с назад';
+  const m = Math.floor(s / 60);
+  if (m < 60) return m + ' мин назад';
+  const h = Math.floor(m / 60);
+  if (h < 24) return h + ' ч назад';
+  return Math.floor(h / 24) + ' дн назад';
+}
+// Protocol mapping (fixed, 1:1): stored → в очереди, submitted → доставляется,
+// delivered → доставлено, acked → прочитано.
+const STATE_RU = { stored: 'в очереди', submitted: 'доставляется', delivered: 'доставлено', acked: 'прочитано' };
+const stateTag = (s) => s === 'acked' ? 'ok' : s === 'delivered' ? 'ok' : s === 'stored' ? 'warn' : 'idle';
+const SECURITY_ACTIONS = new Set(['authenticate', 'claim', 'registerSession', 'pause', 'resume', 'replaceSession', 'issue', 'rotate', 'revoke']);
+let lastGood = 0;
+
+function renderAttention(data) {
+  const items = [];
+  const sessions = new Set((data.sessions || []).map((s) => s.agent_id));
+  for (const r of data.roles || []) {
+    if (!sessions.has(r.agentId) && r.pending > 0) {
+      items.push('<div class="row"><span class="tag warn">ждёт</span><span class="grow"><b>' + esc(r.agentId) + '</b> — сессия не зарегистрирована, в очереди: ' + r.pending + '</span></div>');
+    }
+    if (r.unanswered && r.unanswered.count > 0) {
+      items.push('<div class="row"><span class="tag warn">ждёт</span><span class="grow"><b>' + esc(r.agentId) + '</b> — без ответа на ' + r.unanswered.count + ' (старейшее ' + ago(r.unanswered.oldestAt) + ')</span></div>');
+    }
+  }
+  for (const e of (data.audit || []).filter((e) => e.decision === 'deny' && SECURITY_ACTIONS.has(e.action))) {
+    items.push('<div class="row"><span class="tag bad">отказ</span><span class="grow">' + esc(e.action) + ' (' + esc(e.agentId) + '): ' + esc(e.reasonCode) + '</span><span class="muted">' + ago(e.at) + '</span></div>');
+  }
+  $('attention').innerHTML = items.length ? items.join('') : '<div class="empty">Всё в порядке — ничего не требует внимания.</div>';
+}
+
+function renderTeam(data) {
+  const sessions = new Map((data.sessions || []).map((s) => [s.agent_id, s]));
+  $('team').innerHTML = (data.roles || []).map((r) => {
+    const s = sessions.get(r.agentId);
+    const p = (data.participants || []).find((x) => x.agentId === r.agentId);
+    const viaNudger = p && typeof p.reach === 'string' && p.reach.includes('nudge');
+    const tag = s
+      ? '<span class="tag ok">активен</span>'
+      : viaNudger
+        ? '<span class="tag idle">через nudger</span>'
+        : '<span class="tag bad">не в сети</span>';
+    const note = s
+      ? esc(s.state) + ' · был ' + ago(s.last_heartbeat_at)
+      : viaNudger
+        ? 'без прямой сессии — подхват через очередь'
+        : 'сессия не зарегистрирована';
+    return '<div class="row clickable"><b style="min-width:90px">' + esc(r.agentId) + '</b>' + tag + '<span class="grow muted">' + note + '</span><span class="muted">очередь ' + r.pending + '</span></div>';
+  }).join('');
+}
+
+function renderThreads(data) {
+  const byThread = new Map();
+  for (const d of (data.deliveries || []).slice().reverse()) {
+    if (!byThread.has(d.threadId)) byThread.set(d.threadId, []);
+    byThread.get(d.threadId).push(d);
+  }
+  const titles = data.threadTitles || {};
+  const blocks = [];
+  for (const [threadId, msgs] of [...byThread].reverse()) {
+    const title = titles[threadId] || threadId.slice(0, 8);
+    const who = [...new Set(msgs.flatMap((m) => [m.from, m.to]))].join(' ↔ ');
+    const last = msgs[msgs.length - 1];
+    const waiting = last.expectsReply && last.deliveryState !== 'acked'
+      ? '<span class="tag warn">ждёт ' + esc(last.to) + '</span>'
+      : '<span class="tag ok">закрыт</span>';
+    const rows = msgs.map((m) =>
+      '<div class="row"><span class="muted">' + ago(m.createdAt) + '</span><span>' + esc(m.from) + ' → ' + esc(m.to) + '</span><span class="tag ' + stateTag(m.deliveryState) + '">' + esc(STATE_RU[m.deliveryState] || m.deliveryState) + '</span></div>'
+    ).join('');
+    blocks.push('<details><summary><b>' + esc(title) + '</b> · ' + esc(who) + ' · ' + waiting + ' <span class="muted">· последнее ' + ago(last.createdAt) + '</span></summary><div class="thread-body">' + rows + '</div></details>');
+  }
+  $('threads').innerHTML = blocks.join('') || '<div class="empty">Тредов пока нет.</div>';
+}
+
+function renderFeed(data) {
+  const role = $('f-role').value;
+  const state = $('f-state').value;
+  const query = $('f-thread').value.trim().toLowerCase();
+  const titles = data.threadTitles || {};
+  const rows = (data.deliveries || []).filter((d) => {
+    if (role && d.from !== role && d.to !== role) return false;
+    if (state && d.deliveryState !== state) return false;
+    const title = (titles[d.threadId] || d.threadId).toLowerCase();
+    if (query && !title.includes(query) && !d.threadId.toLowerCase().includes(query)) return false;
+    return true;
+  }).map((d) =>
+    '<div class="row"><span class="muted">' + ago(d.createdAt) + '</span><span>' + esc(d.from) + ' → ' + esc(d.to) + '</span><span class="tag ' + stateTag(d.deliveryState) + '">' + esc(STATE_RU[d.deliveryState] || d.deliveryState) + '</span><span class="grow muted">' + esc(titles[d.threadId] || d.threadId.slice(0, 8)) + '</span></div>'
+  );
+  $('feed').innerHTML = rows.join('') || '<div class="empty">Пусто.</div>';
+}
+
+function renderAudit(data) {
+  const action = $('f-action').value;
+  const decision = $('f-decision').value;
+  const rows = (data.audit || []).slice().reverse().filter((e) => {
+    if (action === '' && !SECURITY_ACTIONS.has(e.action)) return false;
+    if (action === '__all') { /* все действия */ } else if (action && e.action !== action) return false;
+    if (decision && e.decision !== decision) return false;
+    return true;
+  }).map((e) =>
+    '<div class="row"><span class="muted">' + ago(e.at) + '</span><span>' + esc(e.agentId) + '</span><span>' + esc(e.action) + '</span><span class="tag ' + (e.decision === 'accept' ? 'ok' : 'bad') + '">' + esc(e.decision === 'accept' ? 'принято' : 'отказ') + '</span><span class="grow muted">' + esc(e.reasonCode) + (e.count ? ' ×' + e.count : '') + '</span></div>'
+  );
+  $('audit').innerHTML = rows.join('') || '<div class="empty">Нет записей по фильтру.</div>';
+}
+
+function renderDiag(data) {
+  const d = data.diagnostics;
+  if (!d) { $('diag').innerHTML = ''; return; }
+  const cards = [];
+  const st = d.storage || {};
+  cards.push('<div class="card"><b>Хранилище ' + (st.ok ? '<span class="tag ok">ок</span>' : '<span class="tag bad">ошибка</span>') + '</b><span class="muted">' + esc(st.path || '') + '</span></div>');
+  const home = d.home || {};
+  cards.push('<div class="card"><b>Дом ' + (home.writable ? '<span class="tag ok">запись ок</span>' : '<span class="tag bad">нет записи</span>') + '</b><span class="muted">' + esc(home.path || '') + '</span></div>');
+  const v = d.versions || {};
+  cards.push('<div class="card"><b>Версии <button class="copy" id="copyv">копировать</button></b><span class="muted">synloq ' + esc(v.synloq || '?') + ' · node ' + esc(v.node || '?') + (v.nodeSupported === false ? ' <span class="tag bad">нужен 24+</span>' : '') + ' · протокол v' + esc(v.protocol || '?') + ' · схема v' + esc(v.schema ?? '?') + '</span></div>');
+  $('diag').innerHTML = cards.join('');
+  const copyBtn = $('copyv');
+  if (copyBtn) copyBtn.onclick = () => navigator.clipboard.writeText(JSON.stringify(v, null, 2));
+}
 
 async function load() {
   const token = localStorage.getItem('synloq-operator-token') || '';
@@ -153,25 +364,40 @@ async function load() {
   if (!token) return;
   try {
     const data = await authedGet('/v1/operator/dashboard', token);
-    $('meta').textContent = 'generated ' + data.generatedAt + ' · loopback read-only';
-    const sessions = new Map((data.sessions || []).map((s) => [s.agent_id, s]));
-    document.querySelector('#roles tbody').innerHTML = (data.roles || []).map((r) => {
-      const s = sessions.get(r.agentId);
-      return row([r.agentId, s ? s.session_id.slice(0, 12) : '—', s ? s.state : '—', s ? s.generation : '—', r.pending, r.oldestStoredAt || '—', r.unanswered ? r.unanswered.count : 0]);
-    }).join('');
-    document.querySelector('#deliveries tbody').innerHTML = (data.deliveries || []).map((d) =>
-      row([d.createdAt, d.from, d.to, d.deliveryState, d.expectsReply ? 'yes' : '', d.threadId.slice(0, 8)])
-    ).join('');
-    document.querySelector('#audit tbody').innerHTML = (data.audit || []).map((e) =>
-      row([e.at, e.agentId, e.action, e.decision, e.reasonCode, e.count || ''])
-    ).join('');
+    lastGood = Date.now();
+    $('fresh').className = 'fresh';
+    $('fresh').textContent = '● данные только что';
+    const roleSelect = $('f-role');
+    if (roleSelect.options.length <= 1) {
+      for (const p of data.participants || []) {
+        const o = document.createElement('option');
+        o.value = p.agentId; o.textContent = p.agentId;
+        roleSelect.appendChild(o);
+      }
+    }
+    renderAttention(data);
+    renderTeam(data);
+    renderThreads(data);
+    renderFeed(data);
+    renderAudit(data);
+    renderDiag(data);
   } catch (error) {
-    $('login').hidden = false;
-    $('meta').innerHTML = '<span class="err">' + esc(error.message) + ' — check the operator token.</span>';
+    $('login').hidden = !!localStorage.getItem('synloq-operator-token');
+    const fresh = $('fresh');
+    fresh.className = 'fresh stale';
+    fresh.textContent = '● обновление не удалось' + (lastGood ? ' · данные на ' + new Date(lastGood).toLocaleTimeString() : '');
   }
+}
+for (const id of ['f-role', 'f-state', 'f-thread', 'f-action', 'f-decision']) {
+  $(id).addEventListener('input', () => { if (lastGood) load(); });
 }
 load();
 setInterval(load, 5000);
+setInterval(() => {
+  if (!lastGood) return;
+  const el = $('fresh');
+  if (el.className === 'fresh') el.textContent = '● данные ' + ago(new Date(lastGood).toISOString());
+}, 1000);
 </script>
 </body>
 </html>
