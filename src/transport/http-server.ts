@@ -167,6 +167,8 @@ export interface RelayHttpServerOptions {
   protection?: ProtectionPolicy;
   // Issue #79: the dashboard's audit tail reads this file; absent = empty tail.
   auditLogPath?: string;
+  // Issue #79 v2: optional diagnostics block for the dashboard (wired by serve).
+  dashboardDiagnostics?: () => Promise<unknown>;
 }
 
 interface ErrorResponse {
@@ -790,17 +792,31 @@ export class RelayHttpServer {
           agingThreshold,
         ),
       }));
+      const deliveries = this.options.messages.listRecentDeliveries(project, 50, {
+        includeText,
+      });
+      // v2: thread titles derived server-side from the first message prefix —
+      // raw text never leaves the store for labeling (no-bodies invariant).
+      const threadIds = [...new Set(deliveries.map((d) => d.threadId))];
+      const threadTitles = Object.fromEntries(
+        this.options.messages.threadTitles(project, threadIds),
+      );
       const audit = this.options.auditLogPath
         ? await readAuditTail(this.options.auditLogPath, 20)
         : [];
+      const diagnostics = this.options.dashboardDiagnostics
+        ? await this.options.dashboardDiagnostics()
+        : undefined;
       this.sendJson(response, 200, {
         project,
         generatedAt: new Date().toISOString(),
         participants,
         sessions: this.options.sessions.list(project),
         roles,
-        deliveries: this.options.messages.listRecentDeliveries(project, 50, { includeText }),
+        deliveries,
+        threadTitles,
         audit,
+        ...(diagnostics === undefined ? {} : { diagnostics }),
       });
       return;
     }

@@ -1056,6 +1056,35 @@ export class SQLiteMessageStore {
     });
   }
 
+  /**
+   * Derived thread titles for the dashboard (issue #79 v2): the first ~60
+   * chars of the thread's first message, newlines stripped. The derivation
+   * rule lives HERE, server-side: raw text never leaves the store for this
+   * purpose, so the no-bodies default stays intact while threads get a
+   * human-readable label. Multi-party threads title identically — the label
+   * follows the thread, not a participant pair.
+   */
+  threadTitles(project: string, threadIds: readonly string[]): Map<string, string> {
+    return this.read(() => {
+      const titles = new Map<string, string>();
+      if (threadIds.length === 0) return titles;
+      const placeholders = threadIds.map(() => "?").join(", ");
+      const rows = this.database
+        .prepare(
+          `SELECT thread_id, text FROM messages
+           WHERE project = ? AND thread_id IN (${placeholders})
+           ORDER BY created_at ASC, id ASC`,
+        )
+        .all(project, ...threadIds) as unknown as Array<{ thread_id: string; text: string }>;
+      for (const row of rows) {
+        if (titles.has(row.thread_id)) continue;
+        const flat = row.text.replaceAll(/\s+/g, " ").trim();
+        titles.set(row.thread_id, flat.length > 60 ? `${flat.slice(0, 60)}…` : flat);
+      }
+      return titles;
+    });
+  }
+
   pause(project: string, scope: PauseScope, scopeId: string, createdAt: string): void {
     this.write(() => {
       this.database
