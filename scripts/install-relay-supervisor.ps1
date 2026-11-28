@@ -32,9 +32,17 @@ if ($LASTEXITCODE -eq 0) {
 
 # schtasks /tr parsing breaks on unescaped spaces; use the 8.3 short name for
 # the node binary so no quoted segment contains spaces (ProjectRoot/SynloqCli
-# must be spaceless — documented in the issue).
+# must be spaceless - documented in the issue).
 $nodeShort = (& cmd.exe /c "for %I in (`"$NodePath`") do @echo %~sI" | Select-Object -First 1).Trim()
 if ($nodeShort -eq "" -or -not (Test-Path $nodeShort)) { $nodeShort = $NodePath }
+if ($nodeShort.Contains(" ")) {
+  Write-Warning "node path still contains spaces (8.3 short names may be disabled on this volume): $nodeShort - the scheduled task may fail to start the relay."
+}
+foreach ($pair in @(@("ProjectRoot", $ProjectRoot), @("SynloqCli", $SynloqCli), @("SynloqHome", $SynloqHome))) {
+  if ($pair[1] -ne "" -and $pair[1].Contains(" ")) {
+    Write-Warning "$($pair[0]) contains spaces: $($pair[1]) - this is not supported by schtasks /tr quoting; move the path or ask for a quoting-safe installer."
+  }
+}
 $cmd = "`"$nodeShort`" `"$SynloqCli`" relay-supervisor --project-root `"$ProjectRoot`" --relay-url `"$RelayUrl`""
 if ($SynloqHome -ne "") {
   $cmd += " --synloq-home `"$SynloqHome`""
