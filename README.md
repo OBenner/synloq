@@ -6,130 +6,197 @@
 ![Node.js >= 24](https://img.shields.io/badge/node-%3E%3D24-brightgreen)
 [![M8ven Score](https://m8ven.ai/badge/mcp/obenner-synloq-13lfif?v=217ad9235fa6c5a72917940b272eaa78)](https://m8ven.ai/mcp/obenner-synloq-13lfif?s=readme)
 
-Synloq is a local-first coordination layer between **visible** coding-agent
-chats. A supervised loopback HTTP relay owns durable SQLite state, starts
-automatically with the generated role channels, and gives each role chat only
-six agent-facing MCP tools (`synloq_list`, `synloq_send`, `synloq_reply`,
-`synloq_inbox`, `synloq_wait`, `synloq_ack`).
+**Let your coding-agent chats talk to each other on your machine — visibly,
+durably, and under your control.**
 
-Synloq is not an orchestrator. It does not hide work in replacement chats, run
-one-shot model subprocesses, execute workflows autonomously, operate a
-dashboard, merge or push changes, or deliver to remote clients. The operator
-can inspect and steer every visible role conversation directly.
+Synloq gives each role in your project an ordinary, visible chat in the coding
+host you already use. A local relay keeps durable SQLite state, per-role
+credentials, delivery receipts, and an audit trail. The CTO can ask the
+Architect; the Architect can answer the Developer; you can open any chat, read
+the discussion, and steer it directly.
+
+No hidden replacement chats. No autonomous workflow runner. No remote service.
+The human operator remains in the loop by design.
 
 > **Alpha (0.x).** Synloq is pre-1.0: the wire protocol and on-disk formats may
 > change between releases, and database migrations are forward-only. Pin a
 > commit and read the release notes before upgrading.
 
-## Quickstart
+## Demo
 
-Prerequisite: Node.js 24+.
-
-```bash
-npx synloq@latest init --project-root /absolute/path/to/project
+```text
+Operator
+  ├─ asks the CTO in a visible chat
+  ├─ CTO → Architect: review the storage boundary
+  ├─ Architect → Developer: implement and report back
+  └─ watches, answers, or redirects any role chat directly
 ```
 
-Then pick your host:
+The launch GIF is being recorded in [#167](https://github.com/OBenner/synloq/issues/167).
 
-- **Kimi Work** — register the generated `plugins/synloq` as a personal plugin
-  source and use the single Install/Update action. Role chats appear and
-  coordinate through the local relay automatically.
-- **Other hosts** (OpenCode, Codex CLI/Desktop, Claude Desktop) — each host
-  registers its MCP channel natively; see
-  [docs/adapters/](docs/adapters/README.md).
+## Quickstart
 
-Verify with `synloq doctor --project-root <project>`. Full walkthrough
-(installation, the `synloq.yaml` manifest, relay lifecycle, the six tools):
+Prerequisite: Node.js 24 or newer (`node:sqlite` is required).
+
+1. Initialize a project from the published package:
+
+   ```bash
+   npx synloq@latest init --project-root /absolute/path/to/project
+   ```
+
+2. Connect the generated role channels in your host. For **Kimi Work**,
+   register the generated `plugins/synloq` directory as a personal plugin
+   source and press Install/Update once. For other hosts, use the generated
+   native MCP configuration shown by init.
+
+3. Open the visible role chats and send work between them. The local relay
+   starts automatically with the role channels; `synloq doctor` and
+   `synloq status` show what is running and waiting.
+
+Full setup and host-specific instructions:
 [docs/guide/installation.md](docs/guide/installation.md).
 
-## How each host connects
+## What Synloq does
 
-Synloq is host-agnostic: the relay, the CLI, and the per-role MCP channels know
-nothing about any specific client. A role joins a host by registering its MCP
-server in whatever form that host natively supports — there are no per-IDE
-plugin codebases.
+- **Visible roles, not hidden subagents.** Each role is a normal chat you can
+  read and steer. Synloq does not create replacement sessions behind your back.
+- **Durable local coordination.** A loopback relay stores messages, delivery
+  state, sessions, and role notes in SQLite. Restarts do not erase the team.
+- **Safe retries.** Idempotency keys deduplicate sends; acknowledgements and
+  writer-session checks make delivery state explicit.
+- **Operator controls.** Pause or resume delivery, rotate or revoke role
+  credentials, inspect audit denials, and use a read-only dashboard for local
+  status. The dashboard never changes project state; steering stays in the
+  visible chats.
+- **A team manifest that travels with the repo.** `synloq.yaml` declares the
+  default role roster; credentials, bindings, and message state stay local.
+- **A small MCP tool surface.** Role chats use Synloq tools for listing,
+  sending, replying, inbox reads, waiting, acknowledgement, and local memory.
 
-| Host           | Connection mechanism                                                                                                                                                       | Live status                                                                                                                                                                                |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Kimi Work      | `synloq init` renders a personal plugin (the only MCP registration surface Kimi Work exposes) and creates the visible role chats through the client API                    | **Verified** on live stands (2026-11-11, 2026-11-14, 2026-11-16)                                                                                                                           |
-| OpenCode       | init creates role sessions and MCP entries; the role MCP child starts delivery after exclusive registration                                                                | **Verified** — prompt delivery (2026-11-13); automatic MCP lifecycle live 10/10 (2026-11-16, `docs/testing/2026-11-16-opencode-mcp-sidecar-live-acceptance.md`)                            |
-| Codex CLI      | per-role `CODEX_HOME` with hooks — the full-matrix reference track                                                                                                         | **Wake verified** via `codex queue` (idle/busy/fail-loud, 2026-11-16); hooks full-matrix run in progress                                                                                   |
-| Codex Desktop  | per-role project directory with `.codex/config.toml`, provisioned by `synloq init` for `host: codex-desktop` roles ([ADR 0004](docs/adr/0004-role-placement-and-claim.md)) | **Verified** provisioning (2026-11-15); opt-in CLI queue nudger live full-cycle (2026-11-16, `docs/runbooks/codex-queue-nudger.md`) — a nudge does not guarantee a turn for unloaded chats |
-| Claude Desktop | MCP config; inbox and lifecycle state; next-interaction reminder injection confirmed on the Code tab                                                                       | **Inbox + next-interaction verified** (2026-11-16); no autonomous wake — upstream request tracked (anthropics/claude-code#110364)                                                          |
-| ZCode          | API-created chats do not load the workspace MCP config (vendor limitation)                                                                                                 | **Blocked** — manual UI retry pending                                                                                                                                                      |
+## What Synloq is not
 
-Role placement is declared per role in `synloq.yaml` (the `host:` field) and
-reconciled by `synloq init`
-([ADR 0004](docs/adr/0004-role-placement-and-claim.md)). Where a host exposes
-no session API, init emits an explicit next-steps checklist or a one-time
-claim code — never a silent degradation.
+- Not an autonomous orchestrator or background agent swarm.
+- Not a replacement for your coding host's UI, permissions, or model account.
+- Not a remote delivery service, cloud queue, or hosted control plane.
+- Not an auto-merge, auto-push, or production automation tool.
+- Not a host-isolation guarantee by itself: host-enforced per-chat MCP scoping
+  is still a known Kimi Work limitation; Synloq applies application-layer
+  binding checks and fail-closed authorization.
 
-## Clone and run your own stand
+## Why not X?
 
-A clone of a project that commits a `synloq.yaml` is an **independent stand**,
-not a node of someone else's team. The committed manifest declares the default
-role roster; credentials, session bindings, and the relay database are always
-machine-local under the Synloq home and are never committed.
+### A2A
 
-1. Clone the repository.
-2. Run `synloq init` against your checkout — it reconciles the manifest into
-   _your_ hosts: your own role sessions, per-role tokens, and your own loopback
-   relay.
-3. The role chats appear in your client and coordinate through your local
-   relay. Two clones never see each other: identical role names are different
-   identities on different stands.
+A2A is a solid standard for agent communication across organizations and
+frameworks, and its Linux Foundation governance is the right home for that
+layer. Synloq solves a narrower, more immediate problem: visible coding roles
+inside one local project, using the coding hosts you already have. We do not
+try to replace cross-vendor federation. Agent Card export is a possible future
+bridge, gated on external demand.
 
-The project key is derived deterministically from the canonical project root
-path, so two clones at the same absolute path on different machines share a key
-value. This is harmless because the relay is loopback-only per machine; revisit
-this assumption if remote relays are ever introduced.
+### Control planes
 
-Want a different roster or different hosts per role on your stand without
-forking the committed manifest? Add a gitignored `synloq.local.yaml` overlay
-next to `synloq.yaml` — it merges key by key over the committed manifest
-(roles can be added or partially overridden; `project` is the shared namespace
-and must not be redefined; a malformed overlay fails loud). Details:
-[docs/guide/installation.md](docs/guide/installation.md).
+Control planes such as T3 Code give you one cockpit for running and
+supervising agent threads. That model is useful when you want a new desktop,
+web, or mobile interface for your agents. Synloq keeps the conversation in the
+visible chats you already have and lets roles talk to each other, not only to
+you.
 
-## Support status
+### Native Agent Teams or host swarms
 
-Verified live on stands 2026-11-11 through 2026-11-16: Kimi Work visible
-delivery, generic init and relay recovery; OpenCode active delivery; Codex
-Desktop provisioning and queue nudger; Claude Desktop inbox + next-interaction
-reminders. Fault-injection rows and the remaining hosts are tracked in
-[docs/client-compatibility.md](docs/client-compatibility.md) and the live
-evidence matrix [test/e2e/real-clients.md](test/e2e/real-clients.md) — complete
-it with an operator before changing any live support status.
+If your whole workflow lives inside one host, use its native feature — it is
+built in and tightly integrated. Synloq exists for the surrounding reality:
+real projects mix Claude Code, Codex, Kimi Work, OpenCode, and other hosts.
+Synloq provides an independent cross-host layer with a specified wire protocol,
+durable role manifests, per-role credentials, an audit trail, and visible chats
+you can enter directly.
+
+### Multi-agent frameworks
+
+Frameworks such as CrewAI, LangGraph, AutoGen, or Semantic Kernel help you
+build an agent application in code: you design the graph, runtime, UI, host
+integration, and delivery semantics yourself. Synloq is not another framework.
+It packages coordination around the coding chats you already use, with install
+→ init → visible roles, durable relay state, delivery receipts, and operator
+control.
+
+### tmux and a script
+
+You can wire terminals together with tmux, pipes, and an evening of scripting.
+What that does not give you is durable message state that survives restarts,
+idempotent delivery, per-role credentials with rotation and revocation, an
+inspectable delivery queue, and an append-only audit log. Synloq is the
+difference between “messages usually arrive” and “you can prove what was sent,
+delivered, and acknowledged.”
+
+### Cloud async agents
+
+Cloud agents optimize fire-and-forget delegation: give a task to a vendor-side
+agent and come back to a result or pull request. Synloq optimizes the opposite
+contract: local state, visible conversations, and direct operator control while
+roles coordinate on your machine. If you want a hosted background worker, use a
+cloud agent. If you want to see and steer the conversation, use Synloq.
+
+## Host support
+
+Support claims are scoped to the recorded host version and evidence date. See
+[docs/client-compatibility.md](docs/client-compatibility.md) and
+[test/e2e/real-clients.md](test/e2e/real-clients.md) for the full acceptance
+matrix.
+
+| Host                      | Current support                                                                               | Evidence                                                                                                   |
+| ------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Kimi Work                 | Visible role chats, delivery, relay lifecycle, and notes verified.                            | Live stands 2026-11-11, 2026-11-14, and 2026-11-16.                                                        |
+| OpenCode                  | Visible chat delivery and automatic MCP lifecycle verified.                                   | OpenCode 2.2.7 on 2026-11-13; lifecycle acceptance 10/10 on 2026-11-16.                                    |
+| Codex Desktop             | Per-role project directories, MCP inbox, and queue nudger verified.                           | Codex Desktop ≥0.169.0-alpha.11.1 on 2026-11-15; queue nudger on 2026-11-16.                               |
+| Codex CLI                 | MCP inbox, lifecycle hooks, and wake verification are supported through the documented paths. | Queue wake evidence recorded 2026-11-16; the full hook matrix remains tracked in the acceptance documents. |
+| Claude Desktop (Code tab) | MCP inbox and next-interaction reminders verified; no autonomous wake.                        | Claude Desktop 5.11492.5.0 on 2026-11-15/16.                                                               |
+| ZCode                     | Blocked: API-created sessions did not load workspace MCP configuration in the recorded stand. | Z2 blocked on 2026-11-14; manual UI path remains unverified.                                               |
+
+Status labels are evidence claims, not compatibility guarantees. A result is
+promoted only after the linked live evidence records the actual host version,
+session, and observed behavior.
+
+## Security and limits
+
+- All relay traffic stays on explicit loopback HTTP origins. There is no
+  transport encryption; confidentiality against an active local forwarding
+  proxy is out of scope.
+- Auth-v2 mutually verifies relay, request, and response proofs without
+  sending reusable role tokens. Rotate every affected credential after a
+  credential-store leak.
+- Role and operator tokens are stored as hashes in the credential store; token
+  files are written owner-only (`0600`) and referenced by path.
+- The audit log records bounded security decisions and denials without message
+  bodies. Never commit credentials, `~/.synloq` state, SQLite files, logs, or
+  evidence containing message bodies.
+- Database migrations are forward-only. Review the release notes before
+  upgrading an existing stand.
+- The full [threat model](docs/security/threat-model.md) lists the accepted
+  boundaries and known limitations.
 
 ## Documentation
 
-- [docs/README.md](docs/README.md) — the documentation hub: guides per task,
-  per-host adapters, protocol spec, ADRs, runbooks, security.
-- [docs/guide/installation.md](docs/guide/installation.md) — installation,
-  initialization, relay lifecycle, the six tools.
-- [docs/guide/operator.md](docs/guide/operator.md) — sessions, single-writer,
-  pause/resume, credentials, diagnostics, nudges.
-- [docs/faq.md](docs/faq.md) — troubleshooting.
-- [AGENTS.md](AGENTS.md) — **for AI assistants**: how to install and work with
-  a Synloq project (including the no-clone `npx` install path).
+- [Installation and initialization](docs/guide/installation.md) — requirements,
+  `synloq init`, generated host configuration, and the automatic relay
+  lifecycle.
+- [Operator guide](docs/guide/operator.md) — sessions, writer checks,
+  pause/resume, credentials, diagnostics, and nudges.
+- [Adapters](docs/adapters/README.md) — host-specific integration contracts.
+- [Protocol](docs/protocol/v1.md) — the wire protocol and delivery semantics,
+  plus accepted [v1.1 amendments](docs/protocol/v1.1.md).
+- [Privacy](PRIVACY.md) — where data lives and what Synloq never sends.
+- [FAQ](docs/faq.md) — troubleshooting and common operational questions.
+- [AGENTS.md](AGENTS.md) — instructions for AI assistants working with a
+  Synloq project.
+- [Changelog](CHANGELOG.md) — release notes and live verification evidence.
 
-## Security
+## Development
 
-All relay traffic stays on explicit loopback HTTP origins. Auth-v2 mutually
-verifies relay, request and response proofs without sending reusable role tokens.
-Update relay and clients together, regenerate MCP configs with trusted
-`project`/`agentId`, and restart channels; there is no Bearer fallback. See the
-[wire profile and rollout](docs/security/transport-auth-v2.md).
+```bash
+pnpm install --frozen-lockfile
+pnpm verify
+```
 
-MACs do not encrypt plaintext against an active forwarding proxy. Credential-store
-hashes are authentication-equivalent secrets; rotate every affected role/operator
-credential after a store leak. Final R1 security sign-off is pending. The full
-[threat model](docs/security/threat-model.md) describes the remaining boundaries.
-Never commit credentials, `~/.synloq` state, or message bodies.
-
-## Development and verification
-
-Repository checkout: `pnpm install --frozen-lockfile`, then `pnpm verify`
-(format, imports, typecheck, tests, build). The automated reference scenario
-uses real relay/SQLite and in-memory MCP transport; it does not establish live
-host support. Contributing rules: [CONTRIBUTING](CONTRIBUTING.md).
+`pnpm verify` runs formatting, import and hermeticity guards, typecheck, tests,
+and the build. Contributing rules live in [CONTRIBUTING.md](CONTRIBUTING.md).
