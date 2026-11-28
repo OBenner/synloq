@@ -5,6 +5,40 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.3] - 2026-11-29
+
+Operations release: standalone relay supervision, dashboard v2, and the relay
+supervisor installer.
+
+### Added
+
+- **Standalone relay supervisor** (#166, #175): `synloq relay-supervisor` runs
+  from a scheduled task or by hand — a dead relay is restarted detached, with an
+  atomic start claim, a fixed ten-minute cooldown after a start attempt, and no
+  restart storm. Health is the only source of truth; the serve lock is never
+  read or touched (stale-lock recovery stays in the relay itself, #141).
+- **Supervisor installer** (#166): `scripts/install-relay-supervisor.ps1`
+  registers the Windows Scheduled Task idempotently (8.3 short-name safe).
+- **Operator dashboard v2** (#79, #179): attention list, per-thread titles
+  (server-side 60-char prefix derivation, no message bodies leave the store),
+  security journal filtered by default, freshness state on refresh errors,
+  RU interface, read-only framing preserved (mutating methods rejected).
+
+### Fixed
+
+- **Supervisor installer reliability** (#177): PowerShell 5.1 no-BOM parse (ASCII
+  only), `ErrorActionPreference=Stop` vs schtasks stderr, and `Program Files`
+  path quoting (8.3 short names) — with warnings on spaced fallbacks.
+
+### Docs
+
+- **README final copy** (#168, #178): launch copy, demo section links.
+
+### Known
+
+- #180 (P2, open): the supervisor installer ships outside the npm package —
+  tracked for the next release (`synloq relay-supervisor --install` in TS).
+
 ## [0.2.2] - 2026-11-19
 
 Backlog-completion release covering audit retention, reserved-identity
