@@ -502,6 +502,30 @@ describe("DoctorReport", () => {
     });
   });
 
+  it("treats a fresh install (no database yet) as a note, not a failure (#186)", async () => {
+    // No store is ever opened here: this mirrors init before the first relay start.
+    const root = await mkdtemp(join(tmpdir(), "synloq-doctor-fresh-"));
+    const home = await mkdtemp(join(tmpdir(), "synloq-doctor-fresh-home-"));
+    temporaryDirectories.push(root, home);
+    await writeFile(join(root, "synloq.yaml"), manifest, "utf8");
+
+    const fresh = await doctorCommand({ projectRoot: root, synloqHome: home, skipVersions: true });
+    expect(fresh.storage.ok).toBe(true);
+    expect(fresh.storage.error).toBeUndefined();
+    expect(fresh.storage.note).toContain("not created yet");
+
+    // After the first start created the database, the note is gone.
+    const store = new SQLiteMessageStore((await projectPaths(root, home)).database);
+    store.close();
+    const started = await doctorCommand({
+      projectRoot: root,
+      synloqHome: home,
+      skipVersions: true,
+    });
+    expect(started.storage.ok).toBe(true);
+    expect(started.storage.note).toBeUndefined();
+  });
+
   it("reports the resolved Synloq home as writable", async () => {
     const paths = await projectPaths(fixture.root);
 

@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { Clock, DeliveryAdapter } from "../adapters/types.js";
@@ -957,7 +958,19 @@ export async function doctorCommand(options: DoctorCommandOptions): Promise<Doct
       hostChecks,
       openCodeRegistrations,
       placements,
-      storageError: storageError(error),
+      // Issue #186: right after init the database file does not exist yet — the
+      // read-only diagnostic open fails with SQLITE_CANTOPEN until the first
+      // relay start. Expected fresh-install state on a healthy, writable home,
+      // not a failure: report a note. A real failure (unwritable or blocked
+      // home, existing but unreadable database) still reports storageError.
+      ...(home?.writable === true &&
+      !existsSync(paths.database) &&
+      storageError(error).includes("SQLITE_CANTOPEN")
+        ? {
+            storageNote:
+              "database not created yet — it is created automatically on the first relay start",
+          }
+        : { storageError: storageError(error) }),
       clock,
       audit,
       directory: directoryHealth,
