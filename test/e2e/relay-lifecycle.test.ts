@@ -34,7 +34,15 @@ const reachPush = {
   reach: "push delivery — replies appear in the chat automatically",
 };
 
-describe("automatic relay lifecycle", { timeout: 20_000, retry: 1 }, () => {
+// Issue #182: GitHub runners are slower and contended — this e2e spawns real
+// relay processes and waits for owner re-election, so the local 20 s gate
+// expired there at the 20 s mark. Headroom is granted on CI only; the local
+// verify gate keeps the tight timeout so regressions stay loud.
+const onCi = process.env.CI !== undefined && process.env.CI !== "false";
+const e2eTimeout = onCi ? 60_000 : 20_000;
+const electionTimeout = onCi ? 20_000 : 10_000;
+
+describe("automatic relay lifecycle", { timeout: e2eTimeout, retry: onCi ? 2 : 1 }, () => {
   it("preserves the conversation and re-elects one owner without a standalone server", async () => {
     const root = await mkdtemp(join(tmpdir(), "synloq-e2e-project-"));
     const home = await mkdtemp(join(tmpdir(), "synloq-e2e-home-"));
@@ -86,7 +94,7 @@ describe("automatic relay lifecycle", { timeout: 20_000, retry: 1 }, () => {
 
     // Election under parallel-suite load: the default 5 s was observed to
     // expire at 7994 ms in CI (run 43907126160, issue #13).
-    await vi.waitFor(() => expect(second.owned).toBe(true), { timeout: 10_000 });
+    await vi.waitFor(() => expect(second.owned).toBe(true), { timeout: electionTimeout });
     expect(events).toEqual(["host-invalidated", "host-restarted"]);
     const inbox = await second.client.inbox({ limit: 10 });
     expect(inbox.messages).toHaveLength(1);
