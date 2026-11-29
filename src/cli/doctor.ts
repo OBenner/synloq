@@ -49,7 +49,7 @@ export interface DoctorReport {
   webhook?: WebhookSnapshot;
   /** Issue #115: copy-pasteable version block for reproducible bug reports. */
   versions?: VersionsBlock;
-  storage: { ok: boolean; path: string; error?: string };
+  storage: { ok: boolean; path: string; error?: string; note?: string };
   home?: SynloqHomeProbe;
   watchdog: WatchdogFinding[];
   plugin?: PluginFreshness;
@@ -99,6 +99,8 @@ export interface DoctorReportOptions {
   sessions?: SessionStore;
   clock?: Clock;
   storageError?: string;
+  /** Issue #186: fresh install — the database is created on the first relay start. */
+  storageNote?: string;
   watchdogThresholdMs?: number;
   plugin?: PluginFreshness;
   audit?: DoctorReport["audit"];
@@ -137,6 +139,7 @@ export function createDoctorReport(options: DoctorReportOptions): DoctorReport {
     ok: options.storageError === undefined,
     path: options.databasePath,
     ...(options.storageError === undefined ? {} : { error: options.storageError }),
+    ...(options.storageNote === undefined ? {} : { note: options.storageNote }),
   };
   const watchdog = evaluateWatchdog({
     project: options.project,

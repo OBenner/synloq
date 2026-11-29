@@ -87,6 +87,28 @@ readiness are different states: do not claim readiness until both generated
 role channels have been checked. Adding a role to a live project is covered by
 [add-role.md](../add-role.md).
 
+### Multiple projects on one machine
+
+The default plugin source and the default Synloq home (`~/.synloq`) belong to
+the first project initialized on the machine. Running `init` for a second
+project against those defaults trips the "belongs to another project" guard
+(working as intended). Give each additional project its own pair:
+
+```bash
+synloq init   --project-root /absolute/path/to/second-project   --plugin-source /secure/synloq-plugin-second   --synloq-home /secure/synloq-home-second
+```
+
+### Wizard and piped stdin
+
+The confirmation wizard is interactive-TTY only. With piped stdin, Node's
+readline loses pre-buffered lines and exits 0 with an unsettled-await warning
+on EOF — the roles are then not what you piped. For scripts and automation,
+skip the wizard entirely:
+
+```bash
+synloq init --project-root <path> --role "id:Title:Responsibilities" --non-interactive
+```
+
 An existing `synloq.yaml` can supply the same role declarations without
 `--role` arguments:
 
