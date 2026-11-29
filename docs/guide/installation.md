@@ -77,12 +77,19 @@ and never copied into plugin source. Do not commit token files, MCP
 configuration, SQLite files, logs, evidence containing message bodies, or IDE
 state.
 
-The generated plugin source defaults to the Kimi Work **personal
-plugin-sources directory** — a location the client auto-discovers, so the
-Synloq plugin simply appears in your plugin list after init and the only
-action is pressing Install (no path to type). To place the source elsewhere,
-pass `--plugin-source <path>` or set `SYNLOQ_PLUGIN_SOURCE`; note that the
-client registers the plugin by its source path, so re-run init with the same
+The generated plugin source defaults to the Kimi Work personal
+plugin-sources directory. Register it once via the client's CLI (the Plugins
+page's "create" flow is for new plugins, not for registering an existing
+directory):
+
+```bash
+kimi-daimon kimi-plugin register-personal <plugin-source-dir> --json
+```
+
+Then open the **Personal** tab on the Plugins page and click install — the
+daemon hot-reloads, no restart needed. To place the source elsewhere, pass
+`--plugin-source <path>` or set `SYNLOQ_PLUGIN_SOURCE`; note that the client
+registers the plugin by its source path, so re-run init with the same
 location every time.
 
 When the result contains `registrationRequired: true`, use the client's single
