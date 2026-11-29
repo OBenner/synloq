@@ -2,6 +2,18 @@
   "name": "synloq",
   "version": "0.2.3",
   "license": "Apache-2.0",
+  "keywords": [
+    "mcp",
+    "multi-agent",
+    "coding-agents",
+    "agent-coordination",
+    "local-first",
+    "kimi-work",
+    "opencode",
+    "codex",
+    "claude-desktop",
+    "relay"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/OBenner/synloq.git"
