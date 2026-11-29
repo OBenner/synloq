@@ -308,6 +308,7 @@ export async function initializeTeam(
   const rendered = await renderKimiWorkPlugin({
     ...(options.templatePath ? { templatePath: options.templatePath } : {}),
     pluginSourcePath: resolve(options.pluginSourcePath),
+    ...(options.pluginsRegistryPath ? { pluginsRegistryPath: options.pluginsRegistryPath } : {}),
     project,
     projectRoot,
     projectKey: paths.key,
