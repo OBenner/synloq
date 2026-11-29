@@ -137,4 +137,35 @@ describe("generic synloq init CLI", () => {
     expect(exitCode).toBe(1);
     expect(initHost).not.toHaveBeenCalled();
   });
+
+  it("passes --relay-url through to the Kimi Work initialize engine (#185)", async () => {
+    const root = await mkdtemp(join(tmpdir(), "synloq-relayurl-project-"));
+    const home = await mkdtemp(join(tmpdir(), "synloq-relayurl-home-"));
+    const initialize = vi.fn(async (options: InitializeTeamOptions) => result(root, options));
+    const host: KimiWorkInitHost = { create: vi.fn(), list: vi.fn(), close: vi.fn() };
+
+    const exitCode = await runMain(
+      [
+        "init",
+        "--project-root",
+        root,
+        "--role",
+        "product:Product:Own scope and priorities",
+        "--plugin-source",
+        join(home, "plugin"),
+        "--synloq-home",
+        home,
+        "--relay-url",
+        "http://127.0.0.1:62021",
+        "--non-interactive",
+      ],
+      { stdout: { write: () => true }, stderr: { write: () => true } },
+      { initialize, initHost: async () => host },
+    );
+
+    expect(exitCode).toBe(0);
+    expect(initialize).toHaveBeenCalledWith(
+      expect.objectContaining({ relayUrl: "http://127.0.0.1:62021" }),
+    );
+  });
 });
