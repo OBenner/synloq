@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-11-29
+
+Multi-project reliability patch, driven by a same-day production incident.
+
 ### Fixed
 
 - **Multi-project plugin identity** (#193): the generated Kimi Work plugin
@@ -16,6 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the first project, because both rendered the static name `synloq`. Init
   also refuses to render when the client already has the same plugin name
   installed from another project's source.
+- **Doctor on a fresh install** (#186, #192): right after `synloq init`
+  (before the first relay start) doctor now reports a note — "database not
+  created yet" — instead of a red `SQLITE_CANTOPEN`. Real failures
+  (unwritable home, unreadable existing database) still fail closed.
+
+### Added
+
+- **Docs** (#187): multi-project init flags and the wizard's piped-stdin
+  limitation in the installation guide.
 
 ## [0.2.4] - 2026-11-29
 
