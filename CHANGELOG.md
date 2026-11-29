@@ -7,13 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-11-29
+
+Distribution-metadata and init-routing patch: MCP registry readiness plus
+the already-merged installer packaging and CI reliability work.
+
 ### Added
 
+- **MCP registry metadata** (#170, #189): npm keywords and `server.json`
+  (schema 2025-12-11, validated with mcp-publisher). `mcpName` in
+  package.json so the registry can verify the published npm package.
 - **Supervisor installer in the npm package** (#180): `synloq relay-supervisor
 --install` registers the Windows Scheduled Task from a clean npm install —
   idempotent, 8.3 short-name safe, warns loudly on spaced paths (#177),
   refuses non-Windows platforms explicitly, and never touches locks or
   database state.
+
+### Fixed
+
+- **`--relay-url` on the plain Kimi Work init path** (#185, #188): the option
+  is now passed through to the initialize engine instead of silently falling
+  back to the default relay URL (silent misroute on multi-project machines).
+- **CI reliability gate** (#184).
 
 ## [0.2.3] - 2026-11-29
 
