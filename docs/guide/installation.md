@@ -98,6 +98,17 @@ project against those defaults trips the "belongs to another project" guard
 synloq init   --project-root /absolute/path/to/second-project   --plugin-source /secure/synloq-plugin-second   --synloq-home /secure/synloq-home-second
 ```
 
+Each project also gets its own plugin identity (#193): init renders the
+Kimi Work plugin as `synloq-<project-slug>` (the project literally named
+`synloq` keeps the plain `synloq` name), so every project appears as a
+separate personal plugin in the client and N projects coexist. An
+Install/Update for one project can no longer rebind another project's role
+chats; if the client already has the same plugin name installed from a
+different source, init refuses and names the conflicting registration. On
+the first re-init after upgrading past 0.2.4, a non-`synloq` project
+renders under its new scoped name — press Install/Update once and remove
+the old `synloq` registration that used to serve it.
+
 ### Wizard and piped stdin
 
 The confirmation wizard is interactive-TTY only. With piped stdin, Node's

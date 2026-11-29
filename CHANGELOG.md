@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Multi-project plugin identity** (#193): the generated Kimi Work plugin
+  now carries a project-scoped name (`synloq-<slug>`; the project literally
+  named `synloq` keeps the plain name) so N projects coexist in one client.
+  Previously a second project's Install/Update rebound every role chat of
+  the first project, because both rendered the static name `synloq`. Init
+  also refuses to render when the client already has the same plugin name
+  installed from another project's source.
+
 ## [0.2.4] - 2026-11-29
 
 Distribution-metadata and init-routing patch: MCP registry readiness plus

@@ -56,7 +56,7 @@ export function defaultPluginsRegistryPath(
   );
 }
 
-function samePath(left: string, right: string, platform: NodeJS.Platform): boolean {
+export function samePluginPath(left: string, right: string, platform: NodeJS.Platform): boolean {
   const normalize = (value: string) => {
     const resolved = resolve(value);
     return platform === "win32" ? resolved.toLowerCase() : resolved;
@@ -113,7 +113,7 @@ export async function checkPluginFreshness(
       (entry.id === "synloq" || entry.originalSource !== undefined) &&
       entry.originalSource !== undefined &&
       isAbsolute(entry.originalSource) &&
-      samePath(entry.originalSource, sourcePath, platform),
+      samePluginPath(entry.originalSource, sourcePath, platform),
   );
   if (!installed) {
     return { sourcePath, sourceVersion, stale: false, note: "not-installed" };

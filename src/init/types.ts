@@ -37,6 +37,8 @@ export interface InitializeTeamOptions {
   host: KimiWorkInitHost;
   templatePath?: string;
   language?: Language;
+  /** Issue #193: override the Kimi Work installed-plugins registry (tests). */
+  pluginsRegistryPath?: string;
 }
 
 export interface InitializedRole {
@@ -76,4 +78,6 @@ export interface RenderPluginOptions {
   runtimeEntrypoint: string;
   roles: RenderPluginRole[];
   language?: Language;
+  /** Issue #193: override the Kimi Work installed-plugins registry (tests). */
+  pluginsRegistryPath?: string;
 }
