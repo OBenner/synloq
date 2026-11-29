@@ -299,6 +299,7 @@ export async function runGenericInit(
         ? resolve(values["plugin-source"])
         : defaultPluginSource(environment),
       ...(values["synloq-home"] ? { synloqHome: resolve(values["synloq-home"]) } : {}),
+      ...(values["relay-url"] ? { relayUrl: values["relay-url"] } : {}),
       ...(language ? { language } : {}),
       runtimeEntrypoint,
       host,
