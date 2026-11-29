@@ -42,6 +42,7 @@ import type { ClaudeHookIo } from "./claude-hook.js";
 import { projectPaths } from "../config/paths.js";
 import { formatStatusReport } from "./status.js";
 import { runRelaySupervisor } from "./relay-supervisor.js";
+import { installRelaySupervisorTask } from "./relay-supervisor-install.js";
 import { runGenericInit, type GenericInitDependencies } from "./init-cli.js";
 import { reverifyClaudeNudgeCommand } from "./claude-reverify.js";
 
@@ -122,7 +123,7 @@ const helpText: Record<CommandName, string> = {
     "Usage: synloq doctor --project-root <path> [--synloq-home <path>] [--repair] [--check-host] [--upgrade-check]\n  --upgrade-check: read-only preview of pending migrations and the upgrade path (issue #116)\n",
   status: "Usage: synloq status --project-root <path> [--synloq-home <path>] [--json]\n",
   "relay-supervisor":
-    "Usage: synloq relay-supervisor --project-root <path> [--synloq-home <path>] [--relay-url <url>]\n",
+    "Usage: synloq relay-supervisor --project-root <path> [--synloq-home <path>] [--relay-url <url>] [--install] [--task-name <name>]\n  --install: register the Windows Scheduled Task that runs the supervisor every 5 minutes (issue #180)\n",
   "rotate-token":
     "Usage: synloq rotate-token --project-root <path> --agent-id <id> --credential <operator-token-file> [--synloq-home <path>]\n",
   "revoke-token":
@@ -306,12 +307,25 @@ async function execute(
       "project-root": { type: "string" },
       "synloq-home": { type: "string" },
       "relay-url": { type: "string" },
+      install: { type: "boolean" },
+      "task-name": { type: "string" },
     });
     if (value(values, "help")) {
       io.stdout.write(helpText[command]);
       return;
     }
     const relayUrl = optionalString(values, "relay-url");
+    if (value(values, "install") === true) {
+      const taskName = optionalString(values, "task-name");
+      const outcome = await installRelaySupervisorTask({
+        projectRoot: requiredString(values, "project-root"),
+        ...synloqHomeOption(values),
+        ...(relayUrl ? { relayUrl } : {}),
+        ...(taskName ? { taskName } : {}),
+      });
+      io.stdout.write(`relay-supervisor install: ${outcome}\n`);
+      return;
+    }
     const outcome = await runRelaySupervisor({
       projectRoot: requiredString(values, "project-root"),
       ...synloqHomeOption(values),
