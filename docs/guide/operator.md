@@ -173,9 +173,10 @@ synloq relay-supervisor --project-root /absolute/path/to/project --install
 
 Registration is idempotent — an existing `SynloqRelaySupervisor` task is left
 untouched (use `--task-name` for a distinct name). Paths with spaces cannot be
-made quoting-safe for `schtasks /tr`; the installer warns loudly instead of
-registering a broken task, so keep Node.js, the project root, and the Synloq
-home on spaceless paths. On non-Windows platforms the command refuses
+made quoting-safe for `schtasks /tr`; the installer warns loudly and still
+registers the task — verify it with `schtasks /query /tn SynloqRelaySupervisor`
+and a manual run, and prefer spaceless paths for Node.js, the project root,
+and the Synloq home. On non-Windows platforms the command refuses
 explicitly; register the same `synloq relay-supervisor` invocation with
 cron/systemd instead.
 
