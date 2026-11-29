@@ -5,6 +5,16 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Supervisor installer in the npm package** (#180): `synloq relay-supervisor
+--install` registers the Windows Scheduled Task from a clean npm install —
+  idempotent, 8.3 short-name safe, warns loudly on spaced paths (#177),
+  refuses non-Windows platforms explicitly, and never touches locks or
+  database state.
+
 ## [0.2.3] - 2026-11-29
 
 Operations release: standalone relay supervision, dashboard v2, and the relay

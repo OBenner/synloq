@@ -156,6 +156,29 @@ Neither stream ever contains tokens or message bodies.
 fail closed. Message text cannot grant tools, permissions, registration, or
 capabilities.
 
+## Relay supervisor
+
+On Windows the relay can be supervised by a Scheduled Task that runs
+`synloq relay-supervisor` every 5 minutes: a live relay means an instant no-op,
+a dead one is restarted detached with an atomic claim and a fixed ten-minute
+cooldown after each start attempt (no restart storm). Health is the only
+source of truth; the serve lock is never read or touched (stale-lock recovery
+stays in the relay itself).
+
+Register the task from a clean npm install:
+
+```bash
+synloq relay-supervisor --project-root /absolute/path/to/project --install
+```
+
+Registration is idempotent — an existing `SynloqRelaySupervisor` task is left
+untouched (use `--task-name` for a distinct name). Paths with spaces cannot be
+made quoting-safe for `schtasks /tr`; the installer warns loudly instead of
+registering a broken task, so keep Node.js, the project root, and the Synloq
+home on spaceless paths. On non-Windows platforms the command refuses
+explicitly; register the same `synloq relay-supervisor` invocation with
+cron/systemd instead.
+
 ## Runtime paths and external state
 
 By default Synloq stores per-project state under:
