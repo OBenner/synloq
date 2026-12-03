@@ -89,6 +89,37 @@ Full setup and host-specific instructions:
 
 ## Why not X?
 
+### Agent Relay
+
+Agent Relay (YC F26) is a real and well-built take on the same problem:
+durable messaging between coding agents with channels, DMs, threads, and
+wake-on-message. Two structural choices make it a different product, not a
+better or worse one.
+
+**They own the pipes between machines; we own nothing.** Agent Relay is
+hosted-first: workspaces, cross-machine teams, bearer invite links for
+guests, and a broker (cloud, or self-hosted "ask us by email").
+Wake-on-message works where their harness-driver spawns and supervises the
+agent processes itself (PTY/headless). Synloq is the opposite posture:
+loopback-only relay, per-role credentials, a team manifest that lives in
+your repo, and nothing that ever leaves your machine. If you need agents
+across several machines and clouds to share one network, that is their
+class. If you want one local, visible team on your own hardware, that is
+ours.
+
+**They run your agents; we leave them alone.** In Agent Relay, their runtime
+spawns and supervises Claude Code / Codex / Gemini processes — that is what
+makes their delivery reliable. Synloq does not own any agent process: each
+role stays an ordinary, visible chat in the host you already use, and the
+operator can open it and steer it directly. We do not wake your agents —
+that is the point.
+
+And the honest concession, stated up front: where Agent Relay owns the
+process, wake-on-message is genuinely strong. Our host matrix is honest
+about its ceilings instead: visible push delivery on Kimi Work, queue-nudge
+on Codex Desktop, inbox/next-interaction on Claude Code. We would rather
+show you the real ceiling than own your runtime to hide it.
+
 ### A2A
 
 A2A is a solid standard for agent communication across organizations and
