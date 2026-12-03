@@ -77,6 +77,20 @@ as the signal to switch our plugin renderer from "one plugin, N servers" to
   2026-11-12/16 on the operator's installation) and may have changed in newer
   client versions; the request stands regardless — we ask for the capability,
   not for confirmation of its absence.
+- **2026-11-29 process-lifecycle observations** (Developer audit on the
+  operator's machine, two projects / nine roles): the client spawns one MCP
+  stdio process per open conversation (~43 MB each), so N open role chats
+  cost N processes — 23 processes served only 10 live relay sessions.
+  Killing a channel does not help: the client respawns it within seconds
+  while its conversation is open. Duplicate conversations of the same role
+  re-register the same relay session with ever-increasing generations
+  (observed generation ~17880 on one role), i.e. duplicate channels duel
+  over a single session. Practical consequences: process/memory footprint
+  scales with open chats, cleanup requires closing duplicate conversations
+  in the UI, and per-conversation scoping (this request) would additionally
+  let us collapse duplicate attachments instead of multiplying stdio
+  servers. These observations also motivate a separate upstream ask:
+  reaping stdio MCP processes on conversation close / plugin reinstall.
 
 ---
 
