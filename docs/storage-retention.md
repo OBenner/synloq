@@ -44,3 +44,17 @@ This is logical retention, not secure erasure or archival: SQLite reuses freed
 pages, and backups/WAL files may retain prior bytes. GC does not promise to shrink
 the database file immediately, and unread queues can still grow. No message body
 or hash is logged by the sweeper.
+
+Sessions, per-role notes and the audit log are outside message GC. Adapter
+sessions and `synloq_note_*` records live until the project storage is removed
+or migrated; the append-only `*-audit.jsonl` is never rotated by the relay
+(only its tail reads are bounded), so rotate or archive it externally if disk
+usage matters.
+
+There is no "off" switch: `retention.days` accepts 1–36500, and a very large
+value is the supported way to keep acknowledged history effectively forever.
+The sweep is also not a reset mechanism: it never deletes whole conversations,
+unacknowledged messages, or the database itself. If a team's visible history
+shrinks faster than the configured policy allows (for example unread messages
+disappearing), that is an operational incident to investigate, not retention
+behaviour — check for a database reset or restore instead.
