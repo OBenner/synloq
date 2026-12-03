@@ -11,15 +11,15 @@ ADR-0004 (role placement).
 
 Current layout (0.2.5):
 
-| What | Where | Problem |
-|---|---|---|
-| Generated Kimi plugin source | `…/kimi-desktop/daimon-share/daimon/plugin-sources/personal/synloq` | Deep inside the **client's own directory**; client updates/reinstalls can wipe it; two projects collide (#193 production incident) |
-| Manifest `synloq.yaml` | repo root (committed) | OK |
-| Relay DB + WAL + serve.lock | `~/.synloq/data/<key>.sqlite*` | OK, but invisible to the operator |
-| Credentials / tokens | `~/.synloq/credentials/<key>*` | OK, must stay out of repo |
-| Runtime (MCP configs, codex role dirs) | `~/.synloq/runtime/<key>/` | Operator can't find them; "service friction" |
-| Bindings | `~/.synloq/state/<key>.json` | OK |
-| Ports | fixed 4100 default | Second project must hand-pick a port |
+| What                                   | Where                                                               | Problem                                                                                                                            |
+| -------------------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Generated Kimi plugin source           | `…/kimi-desktop/daimon-share/daimon/plugin-sources/personal/synloq` | Deep inside the **client's own directory**; client updates/reinstalls can wipe it; two projects collide (#193 production incident) |
+| Manifest `synloq.yaml`                 | repo root (committed)                                               | OK                                                                                                                                 |
+| Relay DB + WAL + serve.lock            | `~/.synloq/data/<key>.sqlite*`                                      | OK, but invisible to the operator                                                                                                  |
+| Credentials / tokens                   | `~/.synloq/credentials/<key>*`                                      | OK, must stay out of repo                                                                                                          |
+| Runtime (MCP configs, codex role dirs) | `~/.synloq/runtime/<key>/`                                          | Operator can't find them; "service friction"                                                                                       |
+| Bindings                               | `~/.synloq/state/<key>.json`                                        | OK                                                                                                                                 |
+| Ports                                  | fixed 4100 default                                                  | Second project must hand-pick a port                                                                                               |
 
 The operator's vision: system files shared by all projects/hosts stay in
 `~/.synloq`; everything project-specific lives in the project repository,
@@ -58,7 +58,7 @@ discoverable, reviewable. **Generated machine-local artifacts** live in
 `<repo>/.synloq/` — visible to the operator, owned by init, fully gitignored.
 **Secrets and hot state** never leave `~/.synloq`.
 
-Rationale: the right boundary is *committed vs generated vs secret*, not
+Rationale: the right boundary is _committed vs generated vs secret_, not
 "everything project-ish in one dir". Keeping the manifest at root preserves
 every existing doc link, AGENTS.md instruction and user habit.
 
@@ -74,7 +74,7 @@ Decision: DB **does not move** into the repo. Justification:
    cannot leak it.
 3. **Multi-machine:** two clones of the same repo are already documented as
    independent stands ("two clones never see each other"). DB-per-machine in
-   home matches that semantics; a gitignored DB in the repo would *look* shared
+   home matches that semantics; a gitignored DB in the repo would _look_ shared
    while being machine-local — a lie by location.
 4. Crash recovery (#141 serve.lock) and nudge ledgers follow the DB.
 
@@ -83,7 +83,7 @@ Decision: DB **does not move** into the repo. Justification:
 1. init renders the plugin into the project (gitignored), not into daimon
    internals. The client's directory is no longer mutated by generation.
 2. init **self-registers** via `kimi-daimon kimi-plugin register-personal
-   <repo>/.synloq/plugin` (official CLI, confirmed 2026-11-29), **gated by
+<repo>/.synloq/plugin` (official CLI, confirmed 2026-11-29), **gated by
    invariant H0**: only for `host: kimi-work` roles and only when a Kimi
    client/bundle is detected; otherwise the step is skipped silently.
    Detection: locate CLI (`kimi-daimon` on PATH / known install paths); if
@@ -156,7 +156,7 @@ Forward-only, in `synloq init` (reconciler pattern, same as today):
    acceptance; if binding proves path-dependent, migration must NOT rewrite
    and instead keeps the old path as a supported legacy mode).
 3. **Populate** `registry.json` from existing `~/.synloq/{data,credentials,
-   runtime,state}` keys; scan canonical project roots where possible; mark
+runtime,state}` keys; scan canonical project roots where possible; mark
    `layoutVersion: 2`. Data, credentials, runtime, bindings **do not move**.
 4. **#187 flags stay supported** (`--plugin-source`, `--synloq-home`) as
    overrides; defaults change, flags don't break.
@@ -168,7 +168,7 @@ Forward-only, in `synloq init` (reconciler pattern, same as today):
 - **Client CLI drift:** `kimi-daimon` CLI surface may change → self-register
   must feature-detect and fall back to manual instruction (same UX as today).
 - **Path-dependent chat binding** (unknown): if the Kimi client binds chats to
-  the plugin *source path* rather than identity, moving the source breaks
+  the plugin _source path_ rather than identity, moving the source breaks
   chats → acceptance test first; fallback = legacy mode (see M2).
 - **Synced repos:** `<repo>/.synloq/` gitignored mitigates; doctor should warn
   when projectRoot is under a known sync root (OneDrive/Dropbox) that plugin
