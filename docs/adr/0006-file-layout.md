@@ -187,3 +187,17 @@ runtime,state}` keys; scan canonical project roots where possible; mark
 3. Self-registration (D3.2) — **deferred past T0**, with feature-detect and
    loud fallback; not in the next release. Implementation is assigned
    separately.
+
+## Amendment 2026-12-03 (developer review, accepted)
+
+- **H1.1 calling card is best-effort fail-soft** (same shape as H0). The
+  local-control surface that lets init post the system calling-card message
+  is only visible to process descendants of the Kimi Work client; an external
+  `synloq init` run must not fail when it cannot post the card. Posting is
+  attempted when possible and skipped silently otherwise. **H1.4 (the
+  chat ↔ role ↔ project mapping in `synloq status`/`doctor`) is the mandatory
+  fallback** and is always required.
+- **init MUST write `.synloq/` to the project's `.gitignore`** (or
+  `.git/info/exclude`) on first generation, idempotently. Without this the
+  "fully gitignored" property of `<repo>/.synloq/` is declarative only; the
+  guard is part of generation, not documentation.
