@@ -204,18 +204,18 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+overrides:
+  cross-spawn: ^7.1.0
+
 importers:
   .:
     dependencies:
       "@modelcontextprotocol/sdk":
         specifier: 1.32.2
         version: 1.32.2(zod@4.6.7)
-      "@opencode-ai/sdk":
-        specifier: 1.19.5
-        version: 1.19.5
       ws:
-        specifier: ^8.22.2
-        version: 8.22.2
+        specifier: ^8.23.0
+        version: 8.23.1
       yaml:
         specifier: 2.9.1
         version: 2.9.1
@@ -280,12 +280,6 @@ packages:
     peerDependenciesMeta:
       "@cfworker/json-schema":
         optional: true
-
-  "@opencode-ai/sdk@1.19.5":
-    resolution:
-      {
-        integrity: sha512-+bqu8gHiwmq96T9q5G34uLNHWCInIMsrE3hytCNHj1cVaxjY0AGJyNCT1rkeeZwgPU7A5TMTNwN+0XxCO2vqDg==,
-      }
 
   "@oxc-project/types@0.156.0":
     resolution:
@@ -778,10 +772,10 @@ packages:
       }
     engines: { node: ">= 0.10" }
 
-  cross-spawn@7.0.6:
+  cross-spawn@7.1.2:
     resolution:
       {
-        integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==,
+        integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==,
       }
     engines: { node: ">= 8" }
 
@@ -1653,10 +1647,10 @@ packages:
         integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==,
       }
 
-  ws@8.22.2:
+  ws@8.23.1:
     resolution:
       {
-        integrity: sha512-/rEZ2ejown2N5gxVTHUu9bVVC7ttu0/Tgzf5hbTOixR3Fs7mbbXgn2DbdbcKgJOmpQMtrIUWivtYuVMnp/W/yA==,
+        integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==,
       }
     engines: { node: ">=10.0.0" }
     peerDependencies:
@@ -1711,7 +1705,7 @@ snapshots:
       ajv-formats: 3.0.1
       content-type: 1.0.5
       cors: 2.8.6
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       eventsource: 3.0.7
       eventsource-parser: 3.1.1
       express: 5.3.0
@@ -1725,10 +1719,6 @@ snapshots:
       zod-to-json-schema: 3.25.2(zod@4.6.7)
     transitivePeerDependencies:
       - supports-color
-
-  "@opencode-ai/sdk@1.19.5":
-    dependencies:
-      cross-spawn: 7.0.6
 
   "@oxc-project/types@0.156.0": {}
 
@@ -1928,7 +1918,7 @@ snapshots:
       object-assign: 4.1.1
       vary: 1.1.2
 
-  cross-spawn@7.0.6:
+  cross-spawn@7.1.2:
     dependencies:
       path-key: 3.1.1
       shebang-command: 2.0.0
@@ -2418,7 +2408,7 @@ snapshots:
 
   wrappy@1.0.2: {}
 
-  ws@8.22.2: {}
+  ws@8.23.1: {}
 
   yaml@2.9.1: {}
 
