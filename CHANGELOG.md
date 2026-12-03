@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-12-03
+
+Security patch for two dependency advisories; no functional changes.
+
+### Security
+
+- **cross-spawn command injection on Windows** (GHSA-ghv9-86vm-4v8m,
+  critical): dropped the unused `@opencode-ai/sdk` dependency (no imports
+  anywhere; both 1.19.5 and the latest 1.19.6 strictly pin the vulnerable
+  cross-spawn 7.0.6) and pinned the remaining `@modelcontextprotocol/sdk`
+  path to cross-spawn ^7.1.0 (resolved 7.1.2) via a pnpm override in
+  `pnpm-workspace.yaml`.
+- **ws memory exhaustion DoS** (GHSA-37g9-w4hg-h9qr, high): unbounded
+  automatic pong responses. Direct dependency bumped to ^8.23.0
+  (resolved 8.23.1).
+
+`pnpm audit` is clean; `pnpm verify` green.
+
 ## [0.2.5] - 2026-11-29
 
 Multi-project reliability patch, driven by a same-day production incident.
