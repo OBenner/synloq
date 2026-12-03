@@ -1,5 +1,33 @@
 # Client compatibility
 
+## Platform support (issue #174, evidence 2026-12-03)
+
+Labels are evidence claims scoped to the recorded platform and dates, not
+compatibility guarantees. Primary development and acceptance platform:
+**Windows 11** (Node v24.21.0, npm 11.12.1).
+
+| Host on Windows           | Status                                    | Evidence                                                                                                                                                                                                       |
+| ------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kimi Work                 | **Supported** (acceptance-backed)         | Cold-install acceptance PASS 2026-11-29 (#169): `npx init` → 2 roles → MCP round trip → doctor/status → teardown, synloq 0.2.3. Three-host round trip #167 (Kimi 3.2.29.38).                                   |
+| Generic (Claude Code CLI) | **Supported** (acceptance-backed)         | Three-host round trip #167 W167-R1/R2: Product→Architect→Developer→Product, 5/5 acked (Claude Code 2.1.330.0).                                                                                                 |
+| Codex Desktop             | **Supported** (acceptance-backed)         | Per-role project dirs + queue nudger (#167; Codex Desktop 26.1120.6357.0 / CLI 0.171.0-alpha.13.2); `codex queue` → visible turn under load; notLoaded chats wait for chat open (upstream openai/codex#61773). |
+| Claude Desktop (Code tab) | **Supported with documented limitations** | Inbox/ACK/reply work after an interactive turn; **no active wake** — delivery lands on the next user interaction (upstream anthropics/claude-code#110364). Do not generalize to other hosts.                   |
+| OpenCode                  | **Untested on Windows**                   | No live runs recorded on this platform; previously verified on a different stand only.                                                                                                                         |
+| macOS / Linux             | **Unassessed**                            | Outside the acceptance machine's scope; no claims.                                                                                                                                                             |
+
+Platform facts that shape adapter work (2026-11-29 audit):
+
+- Kimi local-control is visible **only to process descendants of the Kimi
+  Work client**; external terminals get `runner_state_missing`. Init
+  provisioning and the ADR-0006 H1.1 calling card are therefore
+  best-effort fail-soft.
+- Kimi MCP stdio: one process per open chat (~43 MB), the host respawns it
+  when killed; duplicate chats duel for the session (generation churn).
+- Adapter priority: keeping the three verified Windows hosts healthy
+  outranks new hosts. Windows-specific bugs (batch/spawn, paths, scheduled
+  tasks) have historically been P1 (#185, #193, cross-spawn advisory #198);
+  the relay supervisor ships an idempotent Windows installer (#166/#177/#180/#183).
+
 ## Claude Code
 
 **Live verification status: UNVERIFIED.** The automated tests use an in-memory mock MCP client, a mock channel transport, and fake hooks. They verify Synloq's protocol and state handling, not support in any released Claude Code version. No real Claude Code session was launched or activated for this implementation.
