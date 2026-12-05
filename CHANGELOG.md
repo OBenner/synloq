@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.7] - 2026-12-05
+
+Reliability patch driven by an external tester's finding, plus docs.
+
+### Fixed
+
+- **DELIVERY_UNCERTAIN for mutations that lose their response** (#208,
+  thanks to external tester SunCly): a submitted send that loses its HTTP
+  response (socket drop, timeout, truncated body, unverifiable proof) no
+  longer reports the same `STORAGE_FAILURE` as a dead relay. Stage 1 (auth
+  challenge) failures still mean "not submitted, safe to retry"; stage 2
+  failures now surface `DELIVERY_UNCERTAIN` with explicit guidance — retry
+  the identical payload with the same idempotency key (the relay
+  deduplicates) or check `synloq_inbox` / `synloq status`. Live loopback
+  probes: notes write with a dropped response is confirmed via
+  `synloq_note_read`; no mutation escapes a dead relay.
+
+### Added
+
+- **Docs**: retention coverage clarified — sessions/notes/audit log are
+  outside message GC, no off-switch, sweep is not a reset (#190, #202);
+  platform support matrix with evidence-backed host status (#174, #206);
+  ADR-0006 file layout accepted with the 2026-12-03 amendment (#204, #205);
+  Kimi scoping request extended with MCP process-lifecycle facts (#203);
+  "Why not Agent Relay" in the README (#207).
+
 ## [0.2.6] - 2026-12-03
 
 Security patch for two dependency advisories; no functional changes.
