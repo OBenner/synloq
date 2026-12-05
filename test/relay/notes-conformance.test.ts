@@ -97,12 +97,12 @@ describe("notes conformance (#22)", () => {
         code: "INVALID_INPUT",
       });
       // A body over the transport's 64 KiB JSON cap is rejected inside the
-      // auth layer, before the response proof exists — the client therefore
-      // surfaces UNAUTHORIZED (unproven responses are never trusted), not the
+      // auth layer, before the response proof exists. noteWrite is mutating,
+      // so since #208 the unproven response surfaces as DELIVERY_UNCERTAIN
+      // (unproven content is never trusted; the retry hint applies), not the
       // zod INVALID_INPUT that a smaller-but-over-limit body would get.
       await expect(cto.noteWrite("k", "x".repeat(65_537))).rejects.toMatchObject({
-        code: "UNAUTHORIZED",
-        message: "invalid_relay_response_proof",
+        code: "DELIVERY_UNCERTAIN",
       });
     } finally {
       await handle.close();
