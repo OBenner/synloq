@@ -266,14 +266,45 @@ describe("auth-v2 adversarial conformance", () => {
           message: { text: "forwarder sees plaintext" },
         });
       else
-        await expect(request).rejects.toMatchObject({
-          code: "UNAUTHORIZED",
-          message: "invalid_relay_response_proof",
-        });
+        // Issue #208: send() is mutating — an unverifiable response after
+        // submission is DELIVERY_UNCERTAIN (the relay may have committed);
+        // UNAUTHORIZED stays for read-only calls (see the GET case below).
+        await expect(request).rejects.toMatchObject({ code: "DELIVERY_UNCERTAIN" });
       expect(captured.join("")).not.toContain(token);
       expect(captured.join("")).toContain("forwarder sees plaintext"); // Explicit confidentiality non-goal.
     },
   );
+  it.each(["body", "missing-proof"])(
+    "validates response %s on a read-only call as UNAUTHORIZED (#208 GET unchanged)",
+    async (mode) => {
+      const url = await listener(async (req, res) => {
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) chunks.push(Buffer.from(chunk));
+        const body = Buffer.concat(chunks);
+        const headers: Record<string, string> = {};
+        for (const k of ["x-synloq-auth-version", "x-synloq-challenge", "x-synloq-proof"]) {
+          const v = req.headers[k];
+          if (typeof v === "string") headers[k] = v;
+        }
+        const upstream = await fetch(relay.baseUrl + req.url, {
+          method: req.method!,
+          headers,
+          ...(body.length ? { body } : {}),
+        });
+        const bytes = Buffer.from(await upstream.arrayBuffer());
+        const isChallenge = req.url === "/v1/auth/challenge";
+        const proof = upstream.headers.get("x-synloq-proof");
+        if (proof && (mode !== "missing-proof" || isChallenge))
+          res.setHeader("x-synloq-proof", proof);
+        res.statusCode = upstream.status;
+        res.end(mode === "body" && !isChallenge ? Buffer.concat([bytes, Buffer.from(" ")]) : bytes);
+      });
+      await expect(
+        new RelayHttpClient(url, () => token, context).listParticipants(),
+      ).rejects.toMatchObject({ code: "UNAUTHORIZED", message: "invalid_relay_response_proof" });
+    },
+  );
+
   it("rejects redirects at both exchange steps", async () => {
     let destinationRequests = 0;
     const destination = await listener((_req, res) => {

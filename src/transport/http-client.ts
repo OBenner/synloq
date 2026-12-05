@@ -1,7 +1,13 @@
 import { z } from "zod";
 import type { DeliveryReceipt } from "../adapters/types.js";
 import { SynloqError } from "../domain/errors.js";
-import { relayConnectionError } from "./connection-error.js";
+import {
+  mutationUncertain,
+  noteWriteUncertain,
+  relayChallengeError,
+  relayConnectionError,
+  sendReplyUncertain,
+} from "./connection-error.js";
 import type { Message, Participant } from "../domain/message.js";
 import type {
   AdapterSession,
@@ -102,16 +108,27 @@ function unavailable(): SynloqError {
   return new SynloqError("STORAGE_FAILURE", "Synloq relay endpoint is unavailable or incompatible");
 }
 
+/** AbortSignal.timeout rejects with a TimeoutError (DOMException code 23). */
+function isAbortOrTimeout(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  if (error.name === "AbortError" || error.name === "TimeoutError") return true;
+  return isAbortOrTimeout((error as { cause?: unknown }).cause);
+}
+
 export class RelayHttpClient {
   private readonly baseUrl: string;
 
-  private async fetch(url: string, options: RequestInit): Promise<Response> {
+  private async fetch(
+    url: string,
+    options: RequestInit,
+    mapError: (cause: unknown) => SynloqError = relayConnectionError,
+  ): Promise<Response> {
     try {
       return await fetch(url, options);
     } catch (error) {
       if (options.signal?.aborted || (error instanceof Error && error.name === "AbortError"))
         throw error;
-      throw relayConnectionError(error);
+      throw mapError(error);
     }
   }
 
@@ -161,18 +178,24 @@ export class RelayHttpClient {
     const verifier = hash(token);
     const kid = keyId(verifier, this.context);
     const clientNonce = newNonce();
-    const response = await this.fetch(`${this.baseUrl}/v1/auth/challenge`, {
-      method: "POST",
-      redirect: "error",
-      signal,
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        authVersion: AUTH_VERSION,
-        project: this.context.project,
-        kid,
-        clientNonce,
-      }),
-    });
+    // Stage 1 (#208): a transport failure here means the operation was
+    // never submitted — reported as such, safe to retry blindly.
+    const response = await this.fetch(
+      `${this.baseUrl}/v1/auth/challenge`,
+      {
+        method: "POST",
+        redirect: "error",
+        signal,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          authVersion: AUTH_VERSION,
+          project: this.context.project,
+          kid,
+          clientNonce,
+        }),
+      },
+      relayChallengeError,
+    );
     // Status is only a failure hint, never authentication evidence or trusted text.
     // Preserve UNAUTHORIZED so token-file reload/recovery can run after rotation.
     if (!response.ok) {
@@ -191,7 +214,11 @@ export class RelayHttpClient {
       parsed = challengeSchema.safeParse(
         JSON.parse((await this.bytes(response, 4096)).toString("utf8")),
       );
-    } catch {
+    } catch (error) {
+      // A body-read abort/timeout (200 + stalled JSON) must reach request()
+      // for stage-1 classification, not collapse into the generic
+      // unavailable() (staff1 review, round 3).
+      if (isAbortOrTimeout(error)) throw error;
       throw unavailable();
     }
     if (!parsed.success) throw unavailable();
@@ -341,7 +368,20 @@ export class RelayHttpClient {
     const signal = externalSignal
       ? AbortSignal.any([timeoutSignal, externalSignal])
       : timeoutSignal;
-    const { challenge, verifier } = await this.challenge(token, signal);
+    const mutating = method !== "GET";
+    // Stage 1 (#208): a challenge timeout means the operation was never
+    // submitted either — surface the not-submitted error for mutating calls.
+    // A deliberate external cancellation and read-only GETs keep the raw error.
+    let challenge: Challenge;
+    let verifier: string;
+    try {
+      ({ challenge, verifier } = await this.challenge(token, signal));
+    } catch (error) {
+      if (mutating && !externalSignal?.aborted && isAbortOrTimeout(error)) {
+        throw relayChallengeError(error);
+      }
+      throw error;
+    }
     const bytes = Buffer.from(body === undefined ? "" : JSON.stringify(body));
     const requestHash = requestDigest(challenge, method, path, bytes);
     const headers: Record<string, string> = {
@@ -350,20 +390,48 @@ export class RelayHttpClient {
       "x-synloq-proof": requestProof(verifier, challenge, requestHash),
     };
     if (body !== undefined) headers["content-type"] = "application/json";
-    const response = await this.fetch(`${this.baseUrl}${path}`, {
-      method,
-      redirect: "error",
-      headers,
-      ...(body === undefined ? {} : { body: bytes }),
-      signal,
-    });
-    const received = await this.bytes(response, 8 * 1024 * 1024);
+    // Stage 2 (#208): the request was already submitted. On a mutating call a
+    // lost connection, a truncated response body, or an unverifiable response
+    // proof means the relay may have committed — DELIVERY_UNCERTAIN, never a
+    // plain "relay unreachable". Read-only GETs keep the old behavior. Only
+    // send/reply carry an idempotency key, so only they get the dedup hint
+    // (staff1 review: replaceSession repeated bumps the generation).
+    const uncertain = (cause: unknown): SynloqError =>
+      path === "/v1/messages" || path === "/v1/replies"
+        ? sendReplyUncertain(cause)
+        : path === "/v1/notes"
+          ? noteWriteUncertain(cause)
+          : mutationUncertain(cause);
+    let response: Response;
+    try {
+      response = await this.fetch(`${this.baseUrl}${path}`, {
+        method,
+        redirect: "error",
+        headers,
+        ...(body === undefined ? {} : { body: bytes }),
+        signal,
+      });
+    } catch (error) {
+      // A deliberate caller cancellation propagates; a timeout on a submitted
+      // mutation is exactly the uncertainty case.
+      if (externalSignal?.aborted) throw error;
+      if (mutating) throw uncertain(error);
+      throw error;
+    }
+    let received: Buffer;
+    try {
+      received = await this.bytes(response, 8 * 1024 * 1024);
+    } catch (error) {
+      if (mutating) throw uncertain(error);
+      throw error;
+    }
     if (
       !equalProof(
         response.headers.get("x-synloq-proof") ?? "",
         responseProof(verifier, challenge, requestHash, response.status, received),
       )
     ) {
+      if (mutating) throw uncertain(new Error("unverifiable response proof"));
       throw new SynloqError("UNAUTHORIZED", "invalid_relay_response_proof");
     }
     const text = received.toString("utf8");
