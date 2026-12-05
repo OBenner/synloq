@@ -1,3 +1,6 @@
 # Synthetic idempotency fixture in #96, not a credential. Exact historical
 # finding only; current test generates its value with crypto.randomUUID().
 05bb5cdc4cc426d61b70f15ccd0452ef6b1252dd:test/mcp/tools.test.ts:generic-api-key:118
+# Synthetic idempotency fixture in the #208 regression test, not a credential
+# (same class as the #96 entry above).
+5b0c97ab0d3047d935edbda45d8726b0058baf71:test/transport/delivery-uncertain.test.ts:generic-api-key:144
