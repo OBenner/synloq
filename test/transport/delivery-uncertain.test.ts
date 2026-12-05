@@ -11,6 +11,8 @@ import { Dispatcher } from "../../src/relay/dispatcher.js";
 import { ProtectionPolicy } from "../../src/relay/protection.js";
 import { RelayService } from "../../src/relay/relay-service.js";
 import { SQLiteMessageStore } from "../../src/storage/message-store.js";
+import { NotesStore } from "../../src/storage/notes-store.js";
+import { openDatabase } from "../../src/storage/sqlite.js";
 import { SessionStore } from "../../src/storage/session-store.js";
 import { RelayHttpClient } from "../../src/transport/http-client.js";
 import { RelayHttpServer } from "../../src/transport/http-server.js";
@@ -33,6 +35,7 @@ interface Fixture {
   server: RelayHttpServer;
   messages: SQLiteMessageStore;
   sessions: SessionStore;
+  notesDb: { close(): void };
   cto: RelayHttpClient;
   operator: RelayHttpClient;
   root: string;
@@ -56,6 +59,7 @@ beforeEach(async () => {
   const protection = new ProtectionPolicy(messages);
   const relay = new RelayService(participants, messages, sessions, protection);
   const dispatcher = new Dispatcher(messages, sessions, new Map());
+  const notesDb = openDatabase(database);
   const server = new RelayHttpServer({
     project: PROJECT,
     relay,
@@ -64,6 +68,7 @@ beforeEach(async () => {
     dispatcher,
     messages,
     protection,
+    notes: new NotesStore(notesDb),
   });
   const baseUrl = await server.listen("127.0.0.1", 0);
   fixture = {
@@ -76,6 +81,7 @@ beforeEach(async () => {
       project: PROJECT,
       agentId: "operator",
     }),
+    notesDb,
     root,
     home,
     proxies: [],
@@ -89,6 +95,7 @@ afterEach(async () => {
   await fixture.server.close();
   fixture.sessions.close();
   fixture.messages.close();
+  fixture.notesDb.close();
   await Promise.all([
     rm(fixture.root, { recursive: true, force: true }),
     rm(fixture.home, { recursive: true, force: true }),
@@ -120,7 +127,7 @@ async function startResponseCuttingProxy(
         headers: clientReq.headers,
       },
       (upstreamRes) => {
-        if (clientReq.method === "POST" && clientReq.url === cutPath) {
+        if (clientReq.url === cutPath) {
           // The relay committed and responded; the client socket dies before
           // a single response byte reaches it (SunCly's scenario).
           upstreamRes.resume();
@@ -283,5 +290,61 @@ describe("delivery uncertainty after a lost response (#208)", () => {
 
     const failure = await client.listParticipants(150).catch((error: unknown) => error);
     expect((failure as Error).name).toBe("TimeoutError");
+  });
+
+  it("challenge body stall (200 + partial JSON) maps to not-submitted for mutations", async () => {
+    // staff1 review round 3: the challenge reply starts (200, `{`,
+    // Content-Length 512) and stalls — the body read times out and must be
+    // classified as stage-1 not-submitted, not the generic "unavailable".
+    const stall = createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "application/json", "content-length": 512 });
+      res.write("{");
+      // Never finishes the body.
+    });
+    fixture.proxies.push(stall);
+    await new Promise<void>((resolve) => stall.listen(0, "127.0.0.1", resolve));
+    const address = stall.address();
+    if (address === null || typeof address === "string") throw new Error("no address");
+    const token = await new CredentialStore(fixture.root).issue(PROJECT, "cto");
+    const client = clientTo(`http://127.0.0.1:${address.port}`, token);
+
+    const failure = await client
+      .registerSession(
+        {
+          sessionId: "session-1",
+          protocolVersion: 1,
+          capabilities: {
+            activeDelivery: true,
+            stateReporting: true,
+            clientIdempotency: true,
+          },
+        },
+        350,
+      )
+      .catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(SynloqError);
+    expect((failure as SynloqError).code).toBe("STORAGE_FAILURE");
+    expect((failure as SynloqError).message).toContain("not submitted");
+
+    // Read-only GET keeps the raw timeout error.
+    const getFailure = await client.listParticipants(350).catch((error: unknown) => error);
+    expect((getFailure as Error).name).toBe("TimeoutError");
+  });
+
+  it("noteWrite uncertainty points at synloq_note_read with the same key", async () => {
+    // Operator request via staff1: the generic status/inbox hint cannot show
+    // whether a note landed — only note_read of the same key can.
+    const proxyUrl = await startResponseCuttingProxy(fixture.baseUrl, "/v1/notes");
+    const token = await new CredentialStore(fixture.root).issue(PROJECT, "cto");
+    const proxied = clientTo(proxyUrl, token);
+
+    const failure = await proxied
+      .noteWrite("handoff", "remember this")
+      .catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(SynloqError);
+    expect((failure as SynloqError).code).toBe("DELIVERY_UNCERTAIN");
+    expect((failure as SynloqError).message).toContain("synloq_note_read");
+    expect((failure as SynloqError).message).toContain("same key");
+    expect((failure as SynloqError).message).not.toContain("same idempotency");
   });
 });

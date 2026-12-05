@@ -3,6 +3,7 @@ import type { DeliveryReceipt } from "../adapters/types.js";
 import { SynloqError } from "../domain/errors.js";
 import {
   mutationUncertain,
+  noteWriteUncertain,
   relayChallengeError,
   relayConnectionError,
   sendReplyUncertain,
@@ -213,7 +214,11 @@ export class RelayHttpClient {
       parsed = challengeSchema.safeParse(
         JSON.parse((await this.bytes(response, 4096)).toString("utf8")),
       );
-    } catch {
+    } catch (error) {
+      // A body-read abort/timeout (200 + stalled JSON) must reach request()
+      // for stage-1 classification, not collapse into the generic
+      // unavailable() (staff1 review, round 3).
+      if (isAbortOrTimeout(error)) throw error;
       throw unavailable();
     }
     if (!parsed.success) throw unavailable();
@@ -394,7 +399,9 @@ export class RelayHttpClient {
     const uncertain = (cause: unknown): SynloqError =>
       path === "/v1/messages" || path === "/v1/replies"
         ? sendReplyUncertain(cause)
-        : mutationUncertain(cause);
+        : path === "/v1/notes"
+          ? noteWriteUncertain(cause)
+          : mutationUncertain(cause);
     let response: Response;
     try {
       response = await this.fetch(`${this.baseUrl}${path}`, {

@@ -65,6 +65,24 @@ export function sendReplyUncertain(cause: unknown): SynloqError {
 }
 
 /**
+ * Issue #208, stage 2, noteWrite (PUT /v1/notes): same uncertainty class as
+ * mutationUncertain, but the verify hint is specific — only synloq_note_read
+ * with the same key shows whether the note landed (operator request via the
+ * staff1 review). Still no dedup promise.
+ */
+export function noteWriteUncertain(cause: unknown): SynloqError {
+  const error = new SynloqError(
+    "DELIVERY_UNCERTAIN",
+    "Synloq relay did not confirm the submitted operation: the connection or the response was " +
+      "lost after submission, so the note may or may not have been written. Verify the current " +
+      "state via synloq_note_read with the same key before retrying — this operation has no " +
+      "automatic deduplication.",
+  );
+  error.cause = cause;
+  return error;
+}
+
+/**
  * Issue #208, stage 2, mutating calls WITHOUT an idempotency key
  * (pause/resume/replaceSession/noteWrite/session routes/ack/...): the same
  * uncertainty, but there is no dedup — repeating the call may apply the
