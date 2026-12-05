@@ -34,6 +34,7 @@ interface Fixture {
   messages: SQLiteMessageStore;
   sessions: SessionStore;
   cto: RelayHttpClient;
+  operator: RelayHttpClient;
   root: string;
   home: string;
   proxies: Server[];
@@ -48,6 +49,7 @@ beforeEach(async () => {
   const credentials = new CredentialStore(root);
   const ctoToken = await credentials.issue(PROJECT, "cto");
   await credentials.issue(PROJECT, "arch");
+  const operatorToken = (await credentials.ensureOperatorCredential(PROJECT)).token;
   const database = join(root, "synloq.sqlite");
   const messages = new SQLiteMessageStore(database);
   const sessions = new SessionStore(database);
@@ -70,6 +72,10 @@ beforeEach(async () => {
     messages,
     sessions,
     cto: new RelayHttpClient(baseUrl, () => ctoToken, { project: PROJECT, agentId: "cto" }),
+    operator: new RelayHttpClient(baseUrl, () => operatorToken, {
+      project: PROJECT,
+      agentId: "operator",
+    }),
     root,
     home,
     proxies: [],
@@ -99,7 +105,10 @@ function clientTo(url: string, token: string): RelayHttpClient {
  * POST /v1/messages it destroys the client socket without forwarding the
  * relay's response — the relay commits, the client sees a cut connection.
  */
-async function startResponseCuttingProxy(targetUrl: string): Promise<string> {
+async function startResponseCuttingProxy(
+  targetUrl: string,
+  cutPath = "/v1/messages",
+): Promise<string> {
   const target = new URL(targetUrl);
   const proxy = createServer((clientReq, clientRes) => {
     const upstream = request(
@@ -111,7 +120,7 @@ async function startResponseCuttingProxy(targetUrl: string): Promise<string> {
         headers: clientReq.headers,
       },
       (upstreamRes) => {
-        if (clientReq.method === "POST" && clientReq.url === "/v1/messages") {
+        if (clientReq.method === "POST" && clientReq.url === cutPath) {
           // The relay committed and responded; the client socket dies before
           // a single response byte reaches it (SunCly's scenario).
           upstreamRes.resume();
@@ -210,5 +219,69 @@ describe("delivery uncertainty after a lost response (#208)", () => {
       .catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(SynloqError);
     expect((failure as SynloqError).code).toBe("DELIVERY_UNCERTAIN");
+  });
+
+  it("mutations without an idempotency key get the verify-state hint, no dedup promise", async () => {
+    // staff1 review (RETRY_HINT_UNSAFE): replaceSession repeated bumps the
+    // generation — the same-key dedup hint is valid for send/reply only.
+    const proxyUrl = await startResponseCuttingProxy(fixture.baseUrl, "/v1/operator/pause");
+    const token = (await new CredentialStore(fixture.root).ensureOperatorCredential(PROJECT)).token;
+    const proxied = new RelayHttpClient(proxyUrl, () => token, {
+      project: PROJECT,
+      agentId: "operator",
+    });
+
+    const failure = await proxied
+      .pause({ scope: "project", scopeId: "" })
+      .catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(SynloqError);
+    expect((failure as SynloqError).code).toBe("DELIVERY_UNCERTAIN");
+    expect((failure as SynloqError).message).toContain("Verify the current state");
+    expect((failure as SynloqError).message).toContain("no automatic deduplication");
+    expect((failure as SynloqError).message).not.toContain("same idempotency");
+  });
+
+  it("auth challenge timeout on a mutating call is STORAGE_FAILURE not-submitted", async () => {
+    // staff1 review: a raw TimeoutError (code 23) escaped here before the fix.
+    const hanging = createServer(() => {
+      // Never responds: the challenge times out.
+    });
+    fixture.proxies.push(hanging);
+    await new Promise<void>((resolve) => hanging.listen(0, "127.0.0.1", resolve));
+    const address = hanging.address();
+    if (address === null || typeof address === "string") throw new Error("no address");
+    const token = await new CredentialStore(fixture.root).issue(PROJECT, "cto");
+    const client = clientTo(`http://127.0.0.1:${address.port}`, token);
+
+    const failure = await client
+      .registerSession(
+        {
+          sessionId: "session-1",
+          protocolVersion: 1,
+          capabilities: {
+            activeDelivery: true,
+            stateReporting: true,
+            clientIdempotency: true,
+          },
+        },
+        150,
+      )
+      .catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(SynloqError);
+    expect((failure as SynloqError).code).toBe("STORAGE_FAILURE");
+    expect((failure as SynloqError).message).toContain("not submitted");
+  });
+
+  it("auth challenge timeout on a read-only GET keeps the raw TimeoutError", async () => {
+    const hanging = createServer(() => {});
+    fixture.proxies.push(hanging);
+    await new Promise<void>((resolve) => hanging.listen(0, "127.0.0.1", resolve));
+    const address = hanging.address();
+    if (address === null || typeof address === "string") throw new Error("no address");
+    const token = await new CredentialStore(fixture.root).issue(PROJECT, "cto");
+    const client = clientTo(`http://127.0.0.1:${address.port}`, token);
+
+    const failure = await client.listParticipants(150).catch((error: unknown) => error);
+    expect((failure as Error).name).toBe("TimeoutError");
   });
 });

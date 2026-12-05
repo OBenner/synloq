@@ -2,9 +2,10 @@ import { z } from "zod";
 import type { DeliveryReceipt } from "../adapters/types.js";
 import { SynloqError } from "../domain/errors.js";
 import {
-  deliveryUncertainAfterSubmit,
+  mutationUncertain,
   relayChallengeError,
   relayConnectionError,
+  sendReplyUncertain,
 } from "./connection-error.js";
 import type { Message, Participant } from "../domain/message.js";
 import type {
@@ -104,6 +105,13 @@ const healthResponseSchema = z.object({
 
 function unavailable(): SynloqError {
   return new SynloqError("STORAGE_FAILURE", "Synloq relay endpoint is unavailable or incompatible");
+}
+
+/** AbortSignal.timeout rejects with a TimeoutError (DOMException code 23). */
+function isAbortOrTimeout(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  if (error.name === "AbortError" || error.name === "TimeoutError") return true;
+  return isAbortOrTimeout((error as { cause?: unknown }).cause);
 }
 
 export class RelayHttpClient {
@@ -355,7 +363,20 @@ export class RelayHttpClient {
     const signal = externalSignal
       ? AbortSignal.any([timeoutSignal, externalSignal])
       : timeoutSignal;
-    const { challenge, verifier } = await this.challenge(token, signal);
+    const mutating = method !== "GET";
+    // Stage 1 (#208): a challenge timeout means the operation was never
+    // submitted either — surface the not-submitted error for mutating calls.
+    // A deliberate external cancellation and read-only GETs keep the raw error.
+    let challenge: Challenge;
+    let verifier: string;
+    try {
+      ({ challenge, verifier } = await this.challenge(token, signal));
+    } catch (error) {
+      if (mutating && !externalSignal?.aborted && isAbortOrTimeout(error)) {
+        throw relayChallengeError(error);
+      }
+      throw error;
+    }
     const bytes = Buffer.from(body === undefined ? "" : JSON.stringify(body));
     const requestHash = requestDigest(challenge, method, path, bytes);
     const headers: Record<string, string> = {
@@ -367,8 +388,13 @@ export class RelayHttpClient {
     // Stage 2 (#208): the request was already submitted. On a mutating call a
     // lost connection, a truncated response body, or an unverifiable response
     // proof means the relay may have committed — DELIVERY_UNCERTAIN, never a
-    // plain "relay unreachable". Read-only GETs keep the old behavior.
-    const mutating = method !== "GET";
+    // plain "relay unreachable". Read-only GETs keep the old behavior. Only
+    // send/reply carry an idempotency key, so only they get the dedup hint
+    // (staff1 review: replaceSession repeated bumps the generation).
+    const uncertain = (cause: unknown): SynloqError =>
+      path === "/v1/messages" || path === "/v1/replies"
+        ? sendReplyUncertain(cause)
+        : mutationUncertain(cause);
     let response: Response;
     try {
       response = await this.fetch(`${this.baseUrl}${path}`, {
@@ -382,14 +408,14 @@ export class RelayHttpClient {
       // A deliberate caller cancellation propagates; a timeout on a submitted
       // mutation is exactly the uncertainty case.
       if (externalSignal?.aborted) throw error;
-      if (mutating) throw deliveryUncertainAfterSubmit(error);
+      if (mutating) throw uncertain(error);
       throw error;
     }
     let received: Buffer;
     try {
       received = await this.bytes(response, 8 * 1024 * 1024);
     } catch (error) {
-      if (mutating) throw deliveryUncertainAfterSubmit(error);
+      if (mutating) throw uncertain(error);
       throw error;
     }
     if (
@@ -398,7 +424,7 @@ export class RelayHttpClient {
         responseProof(verifier, challenge, requestHash, response.status, received),
       )
     ) {
-      if (mutating) throw deliveryUncertainAfterSubmit(new Error("unverifiable response proof"));
+      if (mutating) throw uncertain(new Error("unverifiable response proof"));
       throw new SynloqError("UNAUTHORIZED", "invalid_relay_response_proof");
     }
     const text = received.toString("utf8");

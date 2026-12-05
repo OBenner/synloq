@@ -45,18 +45,39 @@ export function relayChallengeError(cause: unknown): SynloqError {
 }
 
 /**
- * Issue #208, stage 2: the connection or the response was lost AFTER a
- * mutating request was submitted — the relay may already have committed it.
- * No commit is inferred from the error; the actionable path is the relay's
- * own idempotency: retry the identical payload with the same idempotency key.
+ * Issue #208, stage 2, send/reply only: the connection or the response was
+ * lost AFTER the message was submitted — the relay may already have committed
+ * it. No commit is inferred from the error; the actionable path is the
+ * relay's own idempotency: retry the identical payload with the same
+ * idempotency key. The dedup promise is valid ONLY for send/reply, the routes
+ * with an idempotency key.
  */
-export function deliveryUncertainAfterSubmit(cause: unknown): SynloqError {
+export function sendReplyUncertain(cause: unknown): SynloqError {
   const error = new SynloqError(
     "DELIVERY_UNCERTAIN",
     "Synloq relay did not confirm the submitted operation: the connection or the response was " +
       "lost after submission, so the message may or may not be stored. Retry the identical " +
       "payload with the same idempotency key — the relay deduplicates and returns the original " +
       "message — and verify via synloq_inbox or synloq status.",
+  );
+  error.cause = cause;
+  return error;
+}
+
+/**
+ * Issue #208, stage 2, mutating calls WITHOUT an idempotency key
+ * (pause/resume/replaceSession/noteWrite/session routes/ack/...): the same
+ * uncertainty, but there is no dedup — repeating the call may apply the
+ * effect twice (e.g. replaceSession bumps the generation). Never promise a
+ * dedup here; the only safe hint is to verify state before any retry.
+ */
+export function mutationUncertain(cause: unknown): SynloqError {
+  const error = new SynloqError(
+    "DELIVERY_UNCERTAIN",
+    "Synloq relay did not confirm the submitted operation: the connection or the response was " +
+      "lost after submission, so the operation may or may not have been applied. Verify the " +
+      "current state before retrying (for example via synloq status or synloq_inbox) — this " +
+      "operation has no automatic deduplication.",
   );
   error.cause = cause;
   return error;
