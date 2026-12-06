@@ -4,6 +4,7 @@ import { SynloqError } from "../domain/errors.js";
 import {
   parseSendMessageInput,
   requireParticipantAgentId,
+  THREAD_CHAIN_MAX_DEPTH,
   type Message,
   type Participant,
   type SendMessageInput,
@@ -58,6 +59,10 @@ export class RelayService {
     private readonly clock: Clock = { now: () => Date.now() },
     private readonly audit: SecurityAuditLog = new NullSecurityAuditLog(),
     private readonly observer?: MessageObserver,
+    /** Thread-depth cap (#211): a send whose computed depth exceeds it is
+     * rejected with a visible service BLOCKED in the same thread. Tests may
+     * lower it to reach the loop case without dozens of real messages. */
+    private readonly chainDepthLimit = THREAD_CHAIN_MAX_DEPTH,
   ) {
     this.directory = Array.isArray(participants)
       ? new StaticParticipantDirectory(participants)
@@ -165,12 +170,47 @@ export class RelayService {
       throw new SynloqError("NOT_FOUND", "reply parent not found");
     }
 
+    // #211: thread-depth enforcement at the acceptance boundary. The chain is
+    // computed by the relay (clients cannot inject hops): root = 1, each reply
+    // extends the parent's depth. Past the cap the original message is NOT
+    // stored; the relay records a service BLOCKED in the same thread (the
+    // visible stop) and returns a typed error — consistent with the v1.1
+    // acceptance-time rejection pattern (unknown_sender / sender_reserved).
+    const chainDepth = parent ? (this.messages.chainDepthOf(parent.id, input.project) ?? 1) + 1 : 1;
+    if (chainDepth > this.chainDepthLimit) {
+      const stop = this.messages.createServiceBlocked(
+        {
+          project: input.project,
+          from: "relay",
+          to: input.from,
+          text:
+            `BLOCKED thread_depth_exceeded: this thread exceeded the chain depth cap (${this.chainDepthLimit}). ` +
+            "Automatic delegation stopped — no automatic retry. Start a new thread or ask the operator.",
+          expectsReply: false,
+          inReplyTo: parent!.id,
+          idempotencyKey: `hop-limit-${parent!.id}`,
+        },
+        this.ids(),
+        new Date(this.clock.now()).toISOString(),
+      );
+      try {
+        this.observer?.created(stop.message);
+      } catch {
+        /* Observation cannot undo the durable stop. */
+      }
+      throw new SynloqError(
+        "THREAD_DEPTH_EXCEEDED",
+        `thread chain depth cap (${this.chainDepthLimit}) exceeded; a service BLOCKED was recorded in the thread`,
+      );
+    }
+
     this.protection.beforeSend(input);
     const result = this.messages.create(
       input,
       this.ids(),
       new Date(this.clock.now()).toISOString(),
       parent?.threadId ?? this.ids(),
+      chainDepth,
     );
     if (result.created) {
       this.protection.afterAccept(result.message);

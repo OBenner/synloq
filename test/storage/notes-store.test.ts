@@ -94,7 +94,7 @@ describe("NotesStore (#22)", () => {
     legacy.close();
     const database = openDatabase(path);
     cleanups.push(() => database.close());
-    expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(6);
+    expect(database.prepare("PRAGMA user_version").get()?.user_version).toBe(7);
     expect(
       database.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='notes'").get(),
     ).toBeDefined();

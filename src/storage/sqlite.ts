@@ -134,7 +134,7 @@ export function withTransaction<T>(database: DatabaseSync, operation: () => T): 
 }
 
 /** Current on-disk schema version. Bumped by additive forward-only migrations. */
-export const CURRENT_SCHEMA_VERSION = 6;
+export const CURRENT_SCHEMA_VERSION = 7;
 
 /**
  * Whether the v5-rebuild transaction should run, given the version re-read
@@ -280,6 +280,27 @@ export function openDatabase(path: string, options?: { readOnly?: boolean }): Da
       }
       migrated.exec(notesTable);
       migrated.exec("PRAGMA user_version = 6");
+    });
+    // Issue #211: additive chain_depth column for relay-computed thread depth.
+    // v6 databases enter here and only gain the column; racing migrators wait
+    // on BEGIN IMMEDIATE and see 7.
+    withTransaction(migrated, () => {
+      const lockedVersion = migrated.prepare("PRAGMA user_version").get()?.user_version;
+      if (lockedVersion === 7) return;
+      if (typeof lockedVersion !== "number" || lockedVersion < 0 || lockedVersion > 7) {
+        throw new Error(`unsupported SQLite user_version: ${lockedVersion}`);
+      }
+      const columns = migrated.prepare("PRAGMA table_info(messages)").all() as Array<{
+        name: string;
+      }>;
+      const hasMessagesTable =
+        migrated
+          .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='messages'")
+          .get() !== undefined;
+      if (hasMessagesTable && !columns.some((entry) => entry.name === "chain_depth")) {
+        migrated.exec("ALTER TABLE messages ADD COLUMN chain_depth INTEGER");
+      }
+      migrated.exec("PRAGMA user_version = 7");
     });
     migrated.exec("PRAGMA foreign_keys = ON");
     return database;

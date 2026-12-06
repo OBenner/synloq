@@ -2,6 +2,11 @@ import { z } from "zod";
 import { SynloqError } from "./errors.js";
 
 export const MAX_TEXT_BYTES = 32 * 1024;
+
+/** Thread chain-depth safety invariant (#211): a send whose computed depth
+ * exceeds it is rejected with a visible stop. Not a manifest setting — a
+ * protocol-level bound against runaway reply loops. */
+export const THREAD_CHAIN_MAX_DEPTH = 50;
 export const agentId = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
 
 export function isReservedAgentId(id: string): boolean {

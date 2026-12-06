@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Relay-enforced thread chain depth with a visible stop** (#211): the relay
+  computes an immutable `chainDepth` per message (root = 1, `inReplyTo`
+  extends the parent; dedup replays never consume depth) and, past
+  `THREAD_CHAIN_MAX_DEPTH` (default 50), rejects the send with a typed
+  `THREAD_DEPTH_EXCEEDED` error and stores a service
+  `BLOCKED thread_depth_exceeded` in the same thread — the sender sees the stop
+  in inbox and dashboard instead of a silent "reviewer went quiet". The stop
+  consumes no depth. `chainDepth` is relay-internal and is not emitted in v1 read
+  payloads (protocol v1.1 amendment by arch follows separately; §4 envelope
+  `hops` is a different, deferred concern).
+
 ## [0.2.7] - 2026-12-05
 
 Reliability patch driven by an external tester's finding, plus docs.

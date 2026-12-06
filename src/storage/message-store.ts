@@ -27,6 +27,7 @@ interface MessageRow {
   claim_session_id: string | null;
   claim_generation: number | null;
   acceptance_consumed_generation: number | null;
+  chain_depth: number;
 }
 
 interface CreateResult {
@@ -67,7 +68,7 @@ interface DeliverySessionRow {
 const messageColumns = `
   id, project, thread_id, sender, recipient, text, expects_reply, in_reply_to,
   created_at, idempotency_key, delivery_state, claim_session_id, claim_generation,
-  acceptance_consumed_generation
+  acceptance_consumed_generation, chain_depth
 `;
 
 function toMessage(row: MessageRow): Message {
@@ -149,7 +150,13 @@ export class SQLiteMessageStore {
       .get(id, project) as MessageRow | undefined;
   }
 
-  create(input: SendMessageInput, id: string, createdAt: string, threadId: string): CreateResult {
+  create(
+    input: SendMessageInput,
+    id: string,
+    createdAt: string,
+    threadId: string,
+    chainDepth = 1,
+  ): CreateResult {
     return this.write(() => {
       const replay = this.replay(input);
       if (replay) return { message: replay, created: false };
@@ -169,8 +176,8 @@ export class SQLiteMessageStore {
         .prepare(
           `INSERT INTO messages (
              id, project, thread_id, sender, recipient, text, expects_reply, in_reply_to,
-             created_at, idempotency_key, delivery_state
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'stored')`,
+             created_at, idempotency_key, delivery_state, chain_depth
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'stored', ?)`,
         )
         .run(
           id,
@@ -183,6 +190,7 @@ export class SQLiteMessageStore {
           input.inReplyTo ?? null,
           createdAt,
           input.idempotencyKey,
+          chainDepth,
         );
       const inserted = this.findById(id, input.project);
       if (!inserted) throw new Error("inserted message could not be read");
@@ -206,6 +214,74 @@ export class SQLiteMessageStore {
           contentHash(input),
           new Date(this.clock.now()).toISOString(),
         );
+      return { message: toMessage(inserted), created: true };
+    });
+  }
+
+  /** Relay-internal chain depth of a stored message (#211). Never emitted in v1 read payloads. */
+  chainDepthOf(id: string, project: string): number | undefined {
+    return this.read(() => this.findById(id, project)?.chain_depth);
+  }
+
+  /**
+   * Service BLOCKED produced by the relay itself (#211 visible stop). Unlike a
+   * participant reply, the parent does not have to be addressed to `from` —
+   * the relay speaks into the thread on its own behalf. The stop consumes no
+   * hop: it is stored with the trigger's depth so the chain does not grow.
+   */
+  createServiceBlocked(input: SendMessageInput, id: string, createdAt: string): CreateResult {
+    return this.write(() => {
+      const replay = this.replay(input);
+      if (replay) return { message: replay, created: false };
+      const parent = input.inReplyTo ? this.findById(input.inReplyTo, input.project) : undefined;
+      if (input.inReplyTo && !parent) {
+        throw new SynloqError("NOT_FOUND", "reply parent not found");
+      }
+      const threadId = parent?.thread_id ?? this.findById(id, input.project)?.thread_id;
+      if (!threadId) throw new Error("service message thread could not be resolved");
+      const chainDepth = parent?.chain_depth ?? 1;
+      this.database
+        .prepare(
+          `INSERT INTO messages (
+             id, project, thread_id, sender, recipient, text, expects_reply, in_reply_to,
+             created_at, idempotency_key, delivery_state, chain_depth
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'stored', ?)`,
+        )
+        .run(
+          id,
+          input.project,
+          threadId,
+          input.from,
+          input.to,
+          input.text,
+          input.expectsReply ? 1 : 0,
+          input.inReplyTo ?? null,
+          createdAt,
+          input.idempotencyKey,
+          chainDepth,
+        );
+      this.database
+        .prepare(
+          `INSERT INTO message_dedup
+        (project, sender, idempotency_key, id, thread_id, recipient, expects_reply,
+         in_reply_to, created_at, delivery_state, content_hash, first_accepted_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'stored', ?, ?)`,
+        )
+        .run(
+          input.project,
+          input.from,
+          input.idempotencyKey,
+          id,
+          threadId,
+          input.to,
+          input.expectsReply ? 1 : 0,
+          input.inReplyTo ?? null,
+          createdAt,
+          contentHash(input),
+          new Date(this.clock.now()).toISOString(),
+        );
+      const inserted = this.findById(id, input.project);
+      if (!inserted) throw new Error("inserted service message could not be read");
       return { message: toMessage(inserted), created: true };
     });
   }
