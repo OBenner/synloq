@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.8] - 2026-12-06
+
+Feature release driven by external Reddit feedback: reply loops between two
+roles now die at a visible stop instead of running all night.
+
 ### Added
 
 - **Relay-enforced thread chain depth with a visible stop** (#211): the relay
@@ -18,7 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in inbox and dashboard instead of a silent "reviewer went quiet". The stop
   consumes no depth. `chainDepth` is relay-internal and is not emitted in v1 read
   payloads (protocol v1.1 amendment by arch follows separately; §4 envelope
-  `hops` is a different, deferred concern).
+  `hops` is a different, deferred concern — tracked in #214).
+- **`docs/architecture.md`** (#212): how Synloq actually works, verified
+  against the code — topology, the path of a message with auth-v2 and
+  idempotency, message and session state machines, recovery.
 
 ## [0.2.7] - 2026-12-05
 
