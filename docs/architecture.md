@@ -189,9 +189,10 @@ Three layers, each boring on purpose:
    closed.
 3. **Supervision.** A standalone supervisor installed as a Windows Scheduled
    Task runs `synloq relay-supervisor` every 5 minutes
-   (`src/cli/relay-supervisor-install.ts:45`); health is the only source of
-   truth. In-process, the supervisor loop monitors every 1 s and reconnects
-   with backoff (8 attempts, from 200 ms;
+   (`src/cli/relay-supervisor-install.ts:45`); a start attempt is rate-limited
+   by a 10-minute cooldown (`src/cli/relay-supervisor.ts:31`), and health is
+   the only source of truth. In-process, the supervisor loop monitors every
+   1 s and reconnects with backoff (8 attempts, from 200 ms;
    `src/relay/supervisor-loop.ts:73,106-107`).
 
 ## What Synloq deliberately does not do
