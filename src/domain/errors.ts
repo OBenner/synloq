@@ -16,6 +16,7 @@ export class SynloqError extends Error {
       | "ALREADY_RUNNING"
       | "UNAUTHORIZED"
       | "DELIVERY_UNCERTAIN"
+      | "THREAD_DEPTH_EXCEEDED"
       | "NOT_FOUND"
       | "NOT_WRITER",
     message: string,

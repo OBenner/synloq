@@ -342,7 +342,7 @@ describe("SessionStore", () => {
       user_version: number;
     };
     inspector.close();
-    expect(version.user_version).toBe(6);
+    expect(version.user_version).toBe(7);
   });
 });
 

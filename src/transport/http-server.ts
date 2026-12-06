@@ -1000,6 +1000,7 @@ export class RelayHttpServer {
       case "INCOMPATIBLE_PROTOCOL":
       case "PAUSED":
       case "DELIVERY_UNCERTAIN":
+      case "THREAD_DEPTH_EXCEEDED":
         return { status: 409, error };
       case "RATE_LIMITED":
       case "QUEUE_FULL":
